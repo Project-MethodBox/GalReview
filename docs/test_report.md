@@ -2153,3 +2153,80 @@ GatewayModelFacetAdjudicator（Model 判分）同 traceId → 各服务 JSON 日
 | dotnet build（Auth/GalGame/Practice/Credit/File/User） | 全部 0 警告 0 错误 |
 
 **遗留（非阻塞）**：Playwright E2E CI job 仍为可选（稳定一周后转必需）；MongoFileStore 启动恢复集成测试与 OCR 真机精度验证见 T12 遗留清单；GalGame `generationQueueDepth` readyz 指标为可选增强。
+
+## 46. 2026-11-13 全链路审计方案实施验证（P2-1 / P2-2 / P2-3 / P3-4）
+
+依据 `千知万理GalReview-全链路审计与修复方案.md`（基线 Project-MethodBox @ 2026-10-02）实施。
+实施前逐条复核了方案结论对当前代码是否成立，并修正了三处与代码不符的前提（见下）。
+
+### P2-1 预授权 TTL 兜底与释放重试
+
+| 层 | 方法 | 结果 |
+|---|---|---|
+| TTL 清理 | CreditReservationExpiryTests ×5：reserve 后无人结算，推进时钟越过 TTL → held 归零、available 恢复；TTL 内不受影响；已结算永不误释放；幂等；入参校验 | 27/27 |
+| 截止点同源 | MySql 用 `TIMESTAMPADD(SECOND,-ttl,UTC_TIMESTAMP(6))` 与 `created_at` 列同一数据库时钟；Memory 用注入时钟 | 编译通过 |
+| 释放重试 | CreditReleaseRetryQueueTests ×5：失败后指数退避、第 3 次成功即停；耗尽计放弃；按 operation 隔离 | 367/367 |
+| 实现期缺陷 | 重试队列最初不累计 attempt（到期项重置为第 1 次，永不放弃）——被「耗尽放弃」用例抓出并修复 | 已修 |
+
+ledger 的持久化断言（`RESERVATION_EXPIRED` 条目）需真实 MySQL，属 MySqlCreditRepository 路径，
+本机无 MySQL 未覆盖；Memory 仓储验证领域语义。
+
+### P2-2 HttpOnly Cookie 会话
+
+真实上游桩 + 真实网关的集成测试 ×10：登录剥离 tokens 且响应体不重复；仅凭 Cookie 通过认证、
+下游收到 X-User-Id 且看不到令牌；刷新由 Cookie 注入 refreshToken 并轮换；显式 refreshToken /
+Authorization 优先（双轨）；登出清 Cookie；登录失败不下发；Max-Age 生效；开关关闭行为与改造前一致。
+
+实施中由集成测试抓出并修复的四个真实缺陷：
+1. `proxyRes` 事件后 http-proxy 仍 pipe → 响应双写（改用 `selfHandleResponse`，仅 auth 路由启用）；
+2. 改写路径提前 `writeHead` 固化上游 Content-Length → 客户端挂起（先收齐 body 再写头）；
+3. 刷新响应 `data` 直出 TokenPair、无 `tokens` 包装 → 解析器漏判（兼容两种形状）；
+4. `express.json` 消费请求体后无 Cookie 的刷新不重建 body → 上游等 body 挂死（无条件重建）；
+   以及 `fixRequestBody` 内部 `write()` 会 flush 头，必须置于 `proxyReq` 处理器末尾。
+
+前端 session 模式识别 ×7：18 → 23 用例。
+
+### P2-3 三条主链路 E2E
+
+| 链路 | 断言（UI + mock 观测的后端证据） |
+|---|---|
+| ① 注册→上传→ingestion 轮询成题→立册→练习→答错→复习记录 | 结果区 `is-wrong`、完成态；后端收到 1 条 DECIDED 且 correct=false 的作答，会话 COMPLETED |
+| ② 积分不足→生成被拒→余额不变 | 402 引导弹窗出现并可取消；生成请求恰 1 次；余额/held 不变；按钮恢复 |
+| ③ 故事回响→作答→结束复习→掌握度更新 | 结果提交恰 1 次且携带本题证据；进度版本推进；mastery 的 repetitions/score/version 变化 |
+
+负向验证：打断成题接口后链路① 如期变红，非假绿。e2e 10/10（双视口）。
+CI 拆分：`frontend-e2e-flows`（主链路，必需）与 `frontend-e2e-smoke`（可选）。
+
+### P3-4 体验细节
+
+- 生成前预估：链路③ 断言面板展示「0.50000 / 1.00000 / 失败会全额释放」；预估与预授权共用同一后端函数。
+- 语境化 Wiki：contextWiki.test ×5 锁定路由→章节映射；无对应手册的路由不显示入口。
+
+### 对审计方案前提的三处修正
+
+1. **方案称「估算值后端已返回 `estimate.MaximumTokenUnits`」——不成立**：预估值只在
+   `ReserveAsync` 内部使用，从未出现在任何响应中。已补 `GET /game-generations/estimate`
+   并让两者共用同一估算函数。
+2. **P3-4.1「登录页记住我复选框若存在应隐藏」——不存在**：全前端 0 命中，无需处理。
+   Cookie 模式下由网关 `SESSION_COOKIE_MAX_AGE` 提供真正的记住我。
+3. **方案建议的「网关把 cookie 换 token」不可行**：网关无法把 cookie 兑换成 token（内省接口只验不签）。
+   实际采用「Cookie 即令牌的 HttpOnly 存放处」，网关保持无状态，吊销语义不变。
+   方案 P2-1 窗口 2（mock 模式崩溃泄漏）同样澄清：InMemory 存储重启即清空，真正的残余
+   是 Credit 库里的 HELD 记录——已由 TTL 兜底覆盖，无需改 mock 恢复逻辑。
+
+### 设计确认（非缺陷）
+
+`reviewSessionsAvailable=false`（shell 模式）时前端**有意不提交结果**：掌握度只能经
+RenderService → KnowledgeService 单一写入方，因此链路③ 必须走服务端会话模式。
+
+### 全量回归
+
+后端 735（Practice 68 / Credit 27 / Model 4 / Auth 18 / User 32 / File 104 / GalGame 367 / Knowledge 115）；
+Gateway 230；Render 23；vitest 23；OCR 契约 16；e2e 10；compose 正/反向门禁、CI YAML（14 job）、
+desktop `node --check`、前端 typecheck/build 全部通过。生产构建已验证不含 E2E 运行时桩。
+
+### 未覆盖 / 待验证
+
+- MySqlCreditRepository 的 `ExpireHeld` 与 `RESERVATION_EXPIRED` ledger 需真实 MySQL 实测（方案第七章「reserve → kill → 重启 + TTL」）。
+- Cookie 模式的真实浏览器兼容性（跨源 CORS + credentials）与 Capacitor 真机行为需按灰度计划实测。
+- Cookie 会话默认关闭；建议双轨灰度一周再长期开启。
