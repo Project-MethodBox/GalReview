@@ -42,9 +42,16 @@ export function readSession(): StoredSession | null {
 export function saveSession(session: StoredSession): void {
   // Cookie 模式判定：网关剥离令牌后 accessToken 为空串
   const cookieMode = !session.tokens?.accessToken
-  if (cookieMode) sessionStore().setItem(COOKIE_MODE_KEY, '1')
-  else sessionStore().removeItem(COOKIE_MODE_KEY)
-  sessionStore().setItem(SESSION_KEY, JSON.stringify(session))
+  const store = sessionStore()
+  // 先写会话、后写标记：若会话写入失败（配额/隐私模式），不留下半写入的 cookie 模式标记，
+  // 否则 isCookieSession() 会误判为有效 Cookie 会话。
+  store.setItem(SESSION_KEY, JSON.stringify(session))
+  try {
+    if (cookieMode) store.setItem(COOKIE_MODE_KEY, '1')
+    else store.removeItem(COOKIE_MODE_KEY)
+  } catch {
+    // 标记写不进去只影响模式判定（回落 Bearer 语义），会话本身已保存
+  }
   window.dispatchEvent(new Event('galreview:session'))
 }
 
@@ -60,11 +67,21 @@ export function updateSessionTokens(tokens: TokenPair): void {
 }
 
 export function clearSession(): void {
-  sessionStore().removeItem(SESSION_KEY)
-  sessionStore().removeItem(COOKIE_MODE_KEY)
-  localStorage.removeItem(PROFILE_KEY)
+  // 每一步独立容错：任一存储不可用（隐私模式、配额、被禁用）都不能中断后续清理，
+  // 更不能跳过最后的广播——Protected/AppShell 依赖 galreview:session 事件来失效界面，
+  // 否则会停留在「已登出但界面仍认为已登录」的死会话状态。
+  const attempt = (action: () => void) => {
+    try {
+      action()
+    } catch {
+      // 单个键清理失败不影响其余清理与广播
+    }
+  }
+  attempt(() => sessionStore().removeItem(SESSION_KEY))
+  attempt(() => sessionStore().removeItem(COOKIE_MODE_KEY))
+  attempt(() => localStorage.removeItem(PROFILE_KEY))
   // 兼容旧版本误写入 localStorage 的会话
-  localStorage.removeItem(SESSION_KEY)
+  attempt(() => localStorage.removeItem(SESSION_KEY))
   window.dispatchEvent(new Event('galreview:session'))
 }
 

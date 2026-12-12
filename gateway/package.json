@@ -1,6 +1,9 @@
 {
   "name": "galreview-gateway",
   "version": "0.1.0",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "description": "千知万理 API Gateway - 路由、鉴权、CORS、限流、超时、错误映射",
   "type": "module",
   "scripts": {

@@ -2230,3 +2230,56 @@ desktop `node --check`、前端 typecheck/build 全部通过。生产构建已�
 - MySqlCreditRepository 的 `ExpireHeld` 与 `RESERVATION_EXPIRED` ledger 需真实 MySQL 实测（方案第七章「reserve → kill → 重启 + TTL」）。
 - Cookie 模式的真实浏览器兼容性（跨源 CORS + credentials）与 Capacitor 真机行为需按灰度计划实测。
 - Cookie 会话默认关闭；建议双轨灰度一周再长期开启。
+
+## 47. 2026-11-13 修复 CI「Frontend (Vite)」失败（Node 版本漂移）
+
+### 现象
+
+推送 `ce33d08` 后 14 个 job 中 12 绿、1 跳过（compose smoke 仅手动触发）、**1 红**：
+`Frontend (Vite)` 在 Unit tests 步骤 12 秒失败——`ReferenceError: Storage is not defined`
+（`src/lib/session.test.ts:88`）。本机同一套测试此前全绿。
+
+### 根因
+
+不是测试逻辑错，是**本机与 CI 的 Node 版本不一致**导致的假绿：
+
+| | 本机 | CI |
+|---|---|---|
+| Node | v26.13.1 | v22（`actions/setup-node`） |
+| 全局 `Storage` | `function`（Node 26 内置实验性 Web Storage） | `undefined` |
+| `sessionStorage` | `object` | `undefined` |
+
+原测试写了 `vi.spyOn(Storage.prototype, 'getItem')`，在 Node 26 上恰好能跑，到 Node 22 直接
+`ReferenceError`。更隐蔽的是：同文件里 `class MemoryStorage implements Storage` 也引用了该全局，
+意味着那段 polyfill 在 Node 26 上其实是被原生全局遮蔽的，测试并未真正验证被测逻辑。
+
+### 修复
+
+1. **测试去环境依赖**：`implements Storage` → 自有结构接口；全局用
+   `Object.defineProperty` 强制覆盖为本文件持有的实例（即便运行时自带）；
+   故障注入作用于自有实例而非 `Storage.prototype`。
+2. **顺带发现并修复的产品缺陷**（由新增的故障注入用例抓出）：
+   - `clearSession()` 在 `sessionStorage.removeItem` 抛错时会中断，后续的 localStorage 清理
+     与 `galreview:session` 广播被跳过 → 界面停留在「已登出但 UI 仍认为已登录」的死会话。
+     改为每步独立容错、无论如何都广播。
+   - `saveSession()` 先写 cookie 模式标记、后写会话；会话写失败时标记残留，
+     `isCookieSession()` 会误判为有效 Cookie 会话。改为先写会话、后写标记。
+3. **消除漂移的防线**：新增 `.nvmrc`（22）作为单一来源；CI 7 处 `node-version: 22`
+   全部改为 `node-version-file: .nvmrc`；5 个 package.json 声明
+   `engines.node: ">=22 <23"`（CI 仅在 22 上验证过，越界即 `EBADENGINE` 告警）。
+
+### 验证（CI 同款 Node v22.24.0）
+
+| 步骤 | 结果 |
+|---|---|
+| 旧代码 `session.test.ts` | 精确复现 CI 的 `ReferenceError: Storage is not defined`（1 失败 / 6 通过） |
+| 新代码完整 CI frontend 序列 | typecheck ✓ · vitest **28/28**（session 用例 7 → 12）· build ✓ |
+| Node 26（本机） | 同样 28/28，两种运行时行为一致 |
+| e2e（双视口） | 10/10 |
+
+排查其余测试：无其它文件引用随 Node 版本变化的全局（`Storage` / `sessionStorage` / `window` 等）。
+
+### 教训
+
+「本机绿」不等于「CI 绿」：当本机运行时比 CI 更新时，新内置的全局会掩盖测试对环境的隐式依赖。
+本次新增的故障注入用例还顺带抓出了两个真实的产品容错缺陷——这类用例的价值不止于覆盖。

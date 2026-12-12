@@ -2,6 +2,9 @@
   "name": "galreview-mobile",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22 <23"
+  },
   "description": "千知万理 GalReview Android 客户端（Capacitor）",
   "scripts": {
     "sync": "cap sync android",
