@@ -1,7 +1,8 @@
-import { request, requestRawJson, requestBlob, json } from './client'
+import { request, requestRawJson, requestBlob, json, query } from './client'
 import type {
   AnswerResult,
   GameGenerationJob,
+  GenerationEstimate,
   GamePackage,
   GamePackageManifest,
   GameStyle,
@@ -15,6 +16,11 @@ import type {
 
 export function getReviewPlan(reviewPlanId: string): Promise<PlanGraph> {
   return request(`/review-plans/${encodeURIComponent(reviewPlanId)}`)
+}
+
+/** 生成前预估算：不创建任务、不冻结额度；用于在用户确认生成前展示预计消耗。 */
+export function estimateGameGeneration(plan: PlanGraph): Promise<GenerationEstimate> {
+  return request(`/game-generations/estimate${query({ reviewPlanId: plan.reviewPlanId, snapshotVersion: plan.snapshotVersion })}`)
 }
 
 export function createGameGeneration(plan: PlanGraph, style: GameStyle, difficulty: Difficulty): Promise<GameGenerationJob> {

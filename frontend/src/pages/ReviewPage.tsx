@@ -26,7 +26,7 @@ import { useAudioStage } from './review/useAudioStage'
 import { createShellSession, generationError, isSessionResumable } from './review/helpers'
 import GameStage from './review/GameStage'
 import ResultPanel from './review/ResultPanel'
-import SetupPanel from './review/SetupPanel'
+import SetupPanel, { type GenerationCostHint } from './review/SetupPanel'
 
 export default function ReviewPage() {
   const { projectId = '' } = useParams()
@@ -236,7 +236,32 @@ export default function ReviewPage() {
     return <AppShell><main className="page review-page"><PageHeader title="回响" /><section className="empty-state"><h2>请从研习册开启故事复习</h2><Link className="button button--primary" to={projectId ? `/projects/${projectId}` : '/projects'}>返回研习册</Link></section></main></AppShell>
   }
 
+  const [costHint, setCostHint] = useState<GenerationCostHint | null>(null)
   const showSetup = !story.gamePackage || !isSessionResumable(story.session) || !runtime.adapterRef.current
+
+  // P3-4.2 生成前预估：让用户在点「生成并开始」前看到最多会冻结多少 credits。
+  // 预估与实际预授权同源（同一后端函数）；任何一步失败都静默不展示，绝不阻塞生成。
+  useEffect(() => {
+    const plan = readWorkflow().plan
+    if (!plan || !showSetup) {
+      setCostHint(null)
+      return
+    }
+    let active = true
+    void Promise.all([
+      api.estimateGameGeneration(plan),
+      api.getCreditBalance().catch(() => null),
+    ]).then(([estimate, balance]) => {
+      if (!active) return
+      setCostHint({
+        maximumCredits: estimate.maximumTokenUnits / estimate.unitsPerCredit,
+        availableCredits: balance ? balance.available : null,
+      })
+    }).catch(() => {
+      if (active) setCostHint(null)
+    })
+    return () => { active = false }
+  }, [showSetup, initial.plan?.reviewPlanId, initial.plan?.snapshotVersion])
 
   return (
     <AppShell>
@@ -271,6 +296,7 @@ export default function ReviewPage() {
           onGenerate={() => void generateAndStart()}
           onResumeGeneration={() => void resumeGeneration()}
           onResumeRuntime={() => void resumeRuntime()}
+          costHint={costHint}
         />
       ) : story.scene ? (
         <GameStage

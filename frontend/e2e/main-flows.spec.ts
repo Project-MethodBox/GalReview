@@ -132,6 +132,14 @@ test.describe('链路③：故事回响完成一幕 → 掌握度更新', () => 
 
     const generate = page.getByRole('button', { name: /生成并开始/ })
     await expect(generate).toBeVisible({ timeout: 15_000 })
+
+    // P3-4.2 生成前预估：展示最多冻结 0.50000 credits 与当前可用 1.00000 credits（mock 余额）
+    const costHint = page.getByTestId('generation-cost-hint')
+    await expect(costHint).toBeVisible({ timeout: 15_000 })
+    await expect(costHint).toContainText('0.50000')
+    await expect(costHint).toContainText('1.00000')
+    await expect(costHint).toContainText('失败会全额释放')
+
     await generate.click()
 
     // 第一幕是引导场景（无题目），点「开始挑战」进入带题目的场景并作答

@@ -392,6 +392,16 @@ export interface GamePackage {
   assets: Array<{ assetId: string; type: 'BACKGROUND' | 'CHARACTER' | 'AUDIO' | 'OTHER'; uri: string }>
 }
 
+/** 生成前预估算（GET /game-generations/estimate）：与实际预授权同源的最大额度。 */
+export interface GenerationEstimate {
+  reviewPlanId: Uuid
+  snapshotVersion: string
+  maximumTokenUnits: number
+  unitsPerCredit: number
+  narrativeEnabled: boolean
+  billing: 'MAXIMUM_RESERVATION'
+}
+
 export interface RuntimeManifest {
   wasmVersion: string
   supportedSchemaVersions: string[]

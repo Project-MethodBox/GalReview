@@ -5,6 +5,7 @@ import { clearSession, readProfile, readSession } from '../lib/session'
 import { resetWorkflow } from '../lib/workflow'
 import BrandMark from './BrandMark'
 import { BookIcon, GraphIcon, HomeIcon, LogoutIcon, MaterialsIcon, SettingsIcon } from './icons'
+import { contextWikiHref } from '../lib/contextWiki'
 
 const navigation = [
   { to: '/home', label: '起点', icon: HomeIcon },
@@ -75,10 +76,17 @@ export function PageHeader({
   description?: string
   actions?: ReactNode
 }) {
+  const location = useLocation()
+  const wiki = contextWikiHref(location.pathname)
   return (
     <header className={`page-header${description ? ' page-header--has-description' : ''}${actions ? ' page-header--has-actions' : ''}`}>
       <div className="page-header__copy">
         <div><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>
+        {wiki ? (
+          <a className="page-header__help" href={wiki.href} target="_blank" rel="noopener noreferrer">
+            <span aria-hidden="true">？</span> 使用手册 · {wiki.label}
+          </a>
+        ) : null}
       </div>
       {actions ? <div className="page-header__actions">{actions}</div> : null}
     </header>

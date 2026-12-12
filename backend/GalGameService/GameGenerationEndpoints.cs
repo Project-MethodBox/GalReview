@@ -11,6 +11,20 @@
 
 public static class GameGenerationEndpoints
 {
+    /// <summary>
+    /// 生成任务的最大预授权单位数。预估算接口与实际预授权必须共用本函数，
+    /// 保证「事前展示的预计消耗」与「实际冻结的额度」完全一致。
+    /// </summary>
+    public static long EstimateMaximumTokenUnits(PlanGraph graph, bool narrativeEnabled, NarrativeGenerationOptions narrativeOptions) =>
+        narrativeEnabled
+            ? Math.Max(1L,
+                ((graph.Nodes ?? []).Sum(node => (long)((node.Title?.Length ?? 0) + (node.Summary?.Length ?? 0))) / 2L
+                    + 2_048L
+                    + Math.Clamp(narrativeOptions.MaxOutputTokens, 1_000, 32_000))
+                * Math.Clamp(narrativeOptions.MaxDraftAttempts, 1, 3)
+                * Math.Clamp(narrativeOptions.MaxProviderAttempts, 1, 4))
+            : 1L;
+
     public static void MapGameGenerationEndpoints(
         this WebApplication app,
         string gatewayKey,
@@ -85,14 +99,7 @@ public static class GameGenerationEndpoints
                 return GalGameHttp.Failure(c, 503, "SERVICE_UNAVAILABLE", "游戏生成任务暂时不可用");
             }
 
-            var estimatedUnits = narrativeEnabled
-                ? Math.Max(1L,
-                    ((graph.Nodes ?? []).Sum(node => (long)((node.Title?.Length ?? 0) + (node.Summary?.Length ?? 0))) / 2L
-                        + 2_048L
-                        + Math.Clamp(narrativeOptions.MaxOutputTokens, 1_000, 32_000))
-                    * Math.Clamp(narrativeOptions.MaxDraftAttempts, 1, 3)
-                    * Math.Clamp(narrativeOptions.MaxProviderAttempts, 1, 4))
-                : 1L;
+            var estimatedUnits = EstimateMaximumTokenUnits(graph, narrativeEnabled, narrativeOptions);
             try
             {
                 await billing.ReserveAsync(ownerUserId, job.GenerationId, estimatedUnits, c.RequestAborted);
@@ -267,6 +274,62 @@ public static class GameGenerationEndpoints
             if (job is null || job.OwnerUserId != userId)
                 return GalGameHttp.Failure(c, 404, "RESOURCE_NOT_FOUND", "生成任务不存在。");
             return Results.Ok(ApiSuccess.Create(job, c.TraceIdentifier));
+        });
+        // ============================================================================
+        // 端点 3：GET /api/v1/game-generations/estimate — 生成前预估算（P3-4.2）
+        // 与 POST /game-generations 读取同一份不可变 PlanGraph 并做同样的归属/快照校验，
+        // 返回与实际预授权同源的最大额度，供前端在用户确认生成前展示。
+        // 不创建任务、不冻结额度。
+        // ============================================================================
+        app.MapGet("/api/v1/game-generations/estimate", async (HttpContext c, PlanGraphClient planClient) =>
+        {
+            var userId = GalGameHttp.GatewayUser(c, gatewayKey);
+            if (userId is null) return GalGameHttp.Failure(c, 401, "AUTH_REQUIRED", "需要网关认证的用户身份。");
+
+            var reviewPlanIdText = c.Request.Query["reviewPlanId"].FirstOrDefault();
+            var snapshotVersion = c.Request.Query["snapshotVersion"].FirstOrDefault();
+            if (!Guid.TryParse(reviewPlanIdText, out var reviewPlanId) || !GalGameHttp.IsUuidV4(reviewPlanId))
+                return GalGameHttp.Failure(c, 400, "VALIDATION_ERROR", "reviewPlanId 必须为 UUID v4。");
+            if (string.IsNullOrWhiteSpace(snapshotVersion))
+                return GalGameHttp.Failure(c, 400, "VALIDATION_ERROR", "snapshotVersion 不能为空。");
+            if (!Guid.TryParse(userId, out var ownerUserId))
+                return GalGameHttp.Failure(c, 401, "AUTH_REQUIRED", "用户身份格式无效。");
+
+            var traceId = c.TraceIdentifier;
+            PlanGraphFetchResult fetchResult;
+            try
+            {
+                fetchResult = await planClient.GetGraphAsync(reviewPlanId, snapshotVersion!, traceId, c.RequestAborted, mockOwnerUserId: ownerUserId);
+            }
+            catch (OperationCanceledException) when (c.RequestAborted.IsCancellationRequested)
+            {
+                return GalGameHttp.Failure(c, 499, "CLIENT_CLOSED_REQUEST", "客户端断开连接");
+            }
+            catch (Exception)
+            {
+                return GalGameHttp.Failure(c, 503, "SERVICE_UNAVAILABLE", "知识图谱服务暂时不可用");
+            }
+
+            if (fetchResult.Status == PlanGraphFetchStatus.SnapshotMismatch)
+                return GalGameHttp.Failure(c, 422, "REVIEW_PLAN_SNAPSHOT_MISMATCH", fetchResult.Detail ?? "snapshot 不匹配");
+            if (fetchResult.Status == PlanGraphFetchStatus.NotFound || fetchResult.Graph?.OwnerUserId != ownerUserId)
+                return GalGameHttp.Failure(c, 422, "REVIEW_PLAN_NOT_FOUND", "复习计划不存在或不可用于当前用户。");
+            if (fetchResult.Status != PlanGraphFetchStatus.Success || fetchResult.Graph is null)
+                return GalGameHttp.Failure(c, 503, "SERVICE_UNAVAILABLE", "知识图谱服务不可用");
+
+            var graph = fetchResult.Graph;
+            var maximumTokenUnits = EstimateMaximumTokenUnits(graph, narrativeEnabled, narrativeOptions);
+            return Results.Ok(ApiSuccess.Create(new
+            {
+                reviewPlanId = graph.ReviewPlanId,
+                snapshotVersion = snapshotVersion,
+                maximumTokenUnits,
+                // 与 CreditService.CreditPolicy.UnitsPerCredit 一致；前端据此换算展示，不在 UI 暴露内部计量
+                unitsPerCredit = 100_000L,
+                narrativeEnabled,
+                // 说明：这是「最多」冻结的额度；成功后按实际用量结算，失败全额释放
+                billing = "MAXIMUM_RESERVATION",
+            }, c.TraceIdentifier));
         });
     }
 }

@@ -686,6 +686,17 @@ export async function installApiMocks(page: Page, options: InstallApiMocksOption
     }
 
     // ---- game generations（链路②③）----
+    if (method === 'GET' && path === '/game-generations/estimate') {
+      // P3-4.2 预估算：与 POST /game-generations 的实际预授权同源（0.5 credits）
+      return route.fulfill(json({
+        reviewPlanId: ids.planId,
+        snapshotVersion: 'snap-e2e-1',
+        maximumTokenUnits: 50_000,
+        unitsPerCredit: 100_000,
+        narrativeEnabled: true,
+        billing: 'MAXIMUM_RESERVATION',
+      }))
+    }
     if (method === 'POST' && path === '/game-generations') {
       state.generationRequests += 1
       if (state.rejectNextGenerationForCredits) {
