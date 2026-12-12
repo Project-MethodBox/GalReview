@@ -309,6 +309,12 @@ services:
       PRACTICE_SERVICE_KEY: ${PRACTICE_SERVICE_KEY:-moonstone-local-gateway-key}
       CREDIT_SERVICE_KEY: ${CREDIT_SERVICE_KEY:-moonstone-local-gateway-key}
       MODEL_SERVICE_KEY: ${MODEL_SERVICE_KEY:-moonstone-local-gateway-key}
+      # P2-2 HttpOnly Cookie 会话（默认关闭 = 纯 Bearer，向后兼容）。开启后网关把令牌写入
+      # HttpOnly Cookie 并从响应体剥离；前端自适应，旧 Bearer 客户端仍可用（双轨）。
+      SESSION_COOKIE_ENABLED: ${SESSION_COOKIE_ENABLED:-false}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_MAX_AGE: ${SESSION_COOKIE_MAX_AGE:-}
+      SESSION_COOKIE_DOMAIN: ${SESSION_COOKIE_DOMAIN:-}
       USER_SERVICE_URL: http://user-service:5101
       AUTH_SERVICE_URL: http://auth-service:5102
       FILE_SERVICE_URL: http://file-service:5103

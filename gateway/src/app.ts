@@ -12,6 +12,7 @@ import {
   instrumentIntrospectionCache,
 } from './middleware/metrics.js';
 import { createServiceIdentityMiddleware } from './middleware/serviceIdentity.js';
+import { createCookieAuthBridge, createRefreshTokenBodyParser } from './middleware/sessionCookies.js';
 import { createRateLimiters } from './middleware/rateLimiter.js';
 import { errorHandlerMiddleware, notFoundHandler } from './middleware/errorHandler.js';
 import { createProxyForRoute } from './proxy/createProxy.js';
@@ -19,6 +20,7 @@ import { bodyLimitForRequest } from './limits.js';
 import { createHealthRouter } from './routes/health.js';
 import { ROUTE_TABLE } from './routes/routeTable.js';
 import { buildApiFailure } from './types.js';
+import { DEFAULT_SESSION_COOKIE_OPTIONS } from './middleware/sessionCookies.js';
 
 // 阈值集中在 limits.ts，与 chunked 流式计数共用；此处再导出保持既有导入路径不变
 export {
@@ -88,6 +90,14 @@ export function createApp(config: GatewayConfig): express.Express {
   // 4. 请求头清洗（剥离客户端伪造的内部身份头）
   app.use(headerSanitizerMiddleware);
 
+  // 4.5 HttpOnly Cookie 会话（P2-2，默认关闭）：刷新路由解析 body 以便缺 refreshToken 时用 Cookie 补入；
+  //     其余路径零开销。桥接在认证中间件之前把访问 Cookie 补成 Bearer，认证/代理逻辑零改动。
+  const sessionCookies = config.sessionCookies ?? { ...DEFAULT_SESSION_COOKIE_OPTIONS };
+  if (sessionCookies.enabled) {
+    app.use(createRefreshTokenBodyParser());
+    console.log('[Gateway] HttpOnly cookie session enabled (dual-mode: Bearer header still accepted)');
+  }
+
   // 5. 请求体大小限制（通过 Content-Length 早期拒绝超大请求）
   app.use((req, res, next) => {
     const raw = req.headers['content-length'];
@@ -107,6 +117,7 @@ export function createApp(config: GatewayConfig): express.Express {
 
   // ===== 按路由表注册代理 =====
   const authMiddleware = createAuthenticationMiddleware(config, introspectionCache);
+  const cookieAuthBridge = createCookieAuthBridge(sessionCookies);
   const serviceMiddleware = createServiceIdentityMiddleware(config);
   const rateLimiters = createRateLimiters(config);
 
@@ -115,6 +126,7 @@ export function createApp(config: GatewayConfig): express.Express {
 
     // 先鉴权再限流，使限流器能按 userId 计量
     if (route.auth === 'user') {
+      middlewares.push(cookieAuthBridge);
       middlewares.push(authMiddleware);
       middlewares.push(rateLimiters[route.rateLimitCategory]);
     } else if (route.auth === 'service') {
@@ -126,7 +138,12 @@ export function createApp(config: GatewayConfig): express.Express {
     }
 
     // 代理（上游失败计入 metrics，供告警）
-    const proxy = createProxyForRoute(route, config, (service, kind) => metrics.onUpstreamFailure(service, kind));
+    const proxy = createProxyForRoute(
+      route,
+      config,
+      (service, kind) => metrics.onUpstreamFailure(service, kind),
+      sessionCookies,
+    );
     middlewares.push(proxy as unknown as express.RequestHandler);
 
     if (route.methods && route.methods.length > 0) {

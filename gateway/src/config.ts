@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { DEFAULT_SESSION_COOKIE_OPTIONS, type SessionCookieOptions } from './middleware/sessionCookies.js';
 
 export interface ServiceTarget {
   name: string;
@@ -32,6 +33,10 @@ export interface GatewayConfig {
     negativeTtlMs: number;
     maxEntries: number;
   };
+  /**
+   * P2-2 HttpOnly Cookie 会话；省略或 enabled=false 即纯 Bearer 模式（向后兼容）。
+   */
+  sessionCookies?: SessionCookieOptions;
   rateLimit: {
     anonymous: { windowMs: number; max: number };
     upload: { windowMs: number; max: number };
@@ -162,6 +167,14 @@ export function loadConfig(): GatewayConfig {
       positiveTtlMs: envInt('INTROSPECTION_CACHE_TTL_MS', 30_000),
       negativeTtlMs: envInt('INTROSPECTION_NEGATIVE_TTL_MS', 5_000),
       maxEntries: envInt('INTROSPECTION_CACHE_MAX', 10_000),
+    },
+    sessionCookies: {
+      ...DEFAULT_SESSION_COOKIE_OPTIONS,
+      enabled: env('SESSION_COOKIE_ENABLED', 'false').toLowerCase() === 'true',
+      // SESSION_COOKIE_MAX_AGE 为空 → 会话 Cookie（关浏览器即失效）；设为秒数即「记住我」
+      maxAgeSeconds: env('SESSION_COOKIE_MAX_AGE', '') ? envInt('SESSION_COOKIE_MAX_AGE', 0) : null,
+      secure: env('SESSION_COOKIE_SECURE', 'false').toLowerCase() === 'true',
+      domain: env('SESSION_COOKIE_DOMAIN', '') || null,
     },
     rateLimit: {
       anonymous: {

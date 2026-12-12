@@ -92,6 +92,11 @@ services:
       MODEL_SERVICE_KEY: ${MODEL_SERVICE_KEY:?MODEL_SERVICE_KEY is required in production}
       # 生产默认不绑定诊断友好 CORS；用 .env 显式配置
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required in production}
+      # P2-2 HttpOnly Cookie 会话：生产开启时必须同时开启 SECURE（仅 HTTPS 下发）
+      SESSION_COOKIE_ENABLED: ${SESSION_COOKIE_ENABLED:-false}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_MAX_AGE: ${SESSION_COOKIE_MAX_AGE:-}
+      SESSION_COOKIE_DOMAIN: ${SESSION_COOKIE_DOMAIN:-}
 
   ocr-service:
     environment:

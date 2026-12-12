@@ -75,6 +75,28 @@ Gateway 配置、请求头或日志。
 
 Compose 与 Windows 生产脚本均按单 Gateway 实例编写；不要直接 `docker compose up --scale gateway=2`。
 
+## HttpOnly Cookie 会话（P2-2，默认关闭）
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `SESSION_COOKIE_ENABLED` | `false` | 总开关。`false` = 纯 Bearer（令牌由前端 sessionStorage 持有，行为与改造前完全一致） |
+| `SESSION_COOKIE_SECURE` | `false` | 为 `true` 时 Cookie 带 `Secure`（生产必须开启） |
+| `SESSION_COOKIE_MAX_AGE` | 空 | 访问令牌 Cookie 的 Max-Age 秒数；空 = 会话 Cookie（关浏览器即失效），填值即「记住我」 |
+| `SESSION_COOKIE_DOMAIN` | 空 | Cookie Domain；留空只发给当前主机（最安全） |
+
+开启后的链路：登录/注册/刷新响应经网关时，`tokens` 被写入 `HttpOnly; SameSite=Lax; Path=/api/`
+的 `gr_at` / `gr_rt` Cookie，并从响应体剥离（仅保留 `expiresInSeconds`）。受保护路由无
+`Authorization` 头时网关从 `gr_at` 补成 Bearer 走既有内省链；`POST /api/v1/auth/tokens`
+请求体缺 `refreshToken` 时由 `gr_rt` 补入；登出清 Cookie。
+
+**双轨兼容**：显式 `Authorization` 头、或刷新请求体显式带 `refreshToken` 的旧客户端完全不受影响
+（优先级高于 Cookie）。管理端会话（独立 sessionStorage）不受影响。前端按登录响应里
+`tokens.accessToken` 是否为空自动选择模式，无需配置。
+
+**约束**：网关不持有服务端状态，Cookie 内是 AuthService 签发的令牌本身，因此吊销语义不变
+（内省缓存 TTL 内最多延迟 30s）。前端与网关跨源部署时，CORS 需放行前端源且前端请求带
+`credentials`（已实现）。回滚：改回 `false` 即可，无需整版回退。
+
 ## 可观测性
 
 - `GET /healthz`：存活探针。

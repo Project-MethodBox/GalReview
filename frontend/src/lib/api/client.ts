@@ -1,4 +1,4 @@
-import { clearSession, readSession, updateSessionTokens } from '../session'
+import { clearSession, isCookieSession, readSession, updateSessionTokens } from '../session'
 import { clearAdminSession, readAdminSession, updateAdminSessionTokens } from '../adminSession'
 import { createUuidV4 } from '../uuid'
 import type { ApiFailure, ApiSuccess, TokenPair } from '../../types/api'
@@ -32,6 +32,22 @@ export interface RequestOptions extends RequestInit {
 }
 
 let refreshPromise: Promise<TokenPair> | null = null
+
+/**
+ * 请求凭证策略：
+ *  - Bearer 模式：按原逻辑附带 Authorization 头，不带跨源 Cookie。
+ *  - Cookie 模式：令牌在 HttpOnly Cookie 中，由浏览器自动携带；跨源部署时需要 credentials。
+ */
+function withCredentials(init: RequestInit): RequestInit {
+  if (!isCookieSession()) return init
+  return { ...init, credentials: 'include' }
+}
+
+function authorizationHeaders(headers: Headers, authenticated: boolean): void {
+  if (!authenticated || isCookieSession()) return
+  const token = readSession()?.tokens.accessToken
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+}
 
 const ERROR_MESSAGES: Record<string, string> = {
   AUTH_REQUIRED: '登录状态已失效，请重新登录。',
@@ -161,12 +177,14 @@ function parseResponseJson(response: Response, bodyText: string): unknown {
 }
 
 async function refreshAccessToken(): Promise<TokenPair> {
+  const cookieMode = isCookieSession()
   const refreshToken = readSession()?.tokens.refreshToken
-  if (!refreshToken) throw new ApiClientError('登录状态已失效，请重新登录。', 'AUTH_REQUIRED', 401)
+  if (!cookieMode && !refreshToken) throw new ApiClientError('登录状态已失效，请重新登录。', 'AUTH_REQUIRED', 401)
   if (!refreshPromise) {
+    // Cookie 模式：刷新令牌在 HttpOnly Cookie 中，由网关注入请求体，前端无需（也无法）提供
     refreshPromise = request<TokenPair>('/auth/tokens', {
       method: 'POST',
-      body: JSON.stringify({ refreshToken }),
+      body: cookieMode ? JSON.stringify({}) : JSON.stringify({ refreshToken }),
       authenticated: false,
       retryAfterRefresh: false,
     }).then((tokens) => {
@@ -197,11 +215,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   headers.set('Accept', 'application/json')
   headers.set('X-Correlation-Id', createUuidV4())
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  const token = readSession()?.tokens.accessToken
-  if (authenticated && token) headers.set('Authorization', `Bearer ${token}`)
+  authorizationHeaders(headers, authenticated)
 
   try {
-    const response = await fetch(resolveUrl(path), { ...init, headers, signal: controller.signal })
+    const response = await fetch(resolveUrl(path), withCredentials({ ...init, headers, signal: controller.signal }))
     const bodyText = response.status === 204 ? '' : await response.text()
     const payload = bodyText
       ? (parseResponseJson(response, bodyText) as ApiSuccess<T> | ApiFailure)
@@ -240,10 +257,9 @@ export async function requestRawJson<T>(path: string): Promise<T> {
     Accept: 'application/json',
     'X-Correlation-Id': createUuidV4(),
   })
-  const token = readSession()?.tokens.accessToken
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  authorizationHeaders(headers, true)
   try {
-    const response = await fetch(resolveUrl(path), { headers, signal: controller.signal })
+    const response = await fetch(resolveUrl(path), withCredentials({ headers, signal: controller.signal }))
     const bodyText = response.status === 204 ? '' : await response.text()
     const payload = bodyText ? parseResponseJson(response, bodyText) : null
     if (!response.ok) {
@@ -274,10 +290,9 @@ export async function requestBlob(path: string, retryAfterRefresh = true, accept
     Accept: accept,
     'X-Correlation-Id': createUuidV4(),
   })
-  const token = readSession()?.tokens.accessToken
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  authorizationHeaders(headers, true)
   try {
-    const response = await fetch(resolveUrl(path), { headers, signal: controller.signal })
+    const response = await fetch(resolveUrl(path), withCredentials({ headers, signal: controller.signal }))
     if (response.status === 401 && retryAfterRefresh) {
       await refreshAccessToken()
       return requestBlob(path, false, accept, label)
