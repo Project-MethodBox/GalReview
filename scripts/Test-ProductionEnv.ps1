@@ -1,4 +1,4 @@
-#!/usr/bin/env pwsh
+﻿#!/usr/bin/env pwsh
 <#
 .SYNOPSIS
   生产部署前的 .env / compose 配置门禁。
@@ -55,7 +55,7 @@ if ($envText -match 'moonstone-local-gateway-key') {
 
 function Get-EnvValue([string]$name) {
     foreach ($line in $lines) {
-        if ($line -match "^\s*$([regex]::Escape($name))\s*=\s*(.*)\s*$") {
+        if ($line -cmatch "^\s*$([regex]::Escape($name))\s*=\s*(.*)\s*$") {
             return $Matches[1].Trim('"').Trim("'")
         }
     }

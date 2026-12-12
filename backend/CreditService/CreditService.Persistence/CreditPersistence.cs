@@ -162,6 +162,41 @@ public sealed class MySqlCreditRepository(CreditDatabase database) : ICreditRepo
     {
         using var c=database.Open();using var tx=c.BeginTransaction();using var q=c.CreateCommand();q.Transaction=tx;var reservation=LockReservation(q,operation);if(reservation.Status!=ReservationStatus.Held){tx.Commit();return reservation;}q.Parameters.Clear();q.CommandText="UPDATE credit_accounts SET held_units=GREATEST(0,held_units-@held),updated_at=UTC_TIMESTAMP(6) WHERE user_id=@user";q.Parameters.AddWithValue("@held",reservation.EstimatedUnits);q.Parameters.AddWithValue("@user",reservation.UserId);q.ExecuteNonQuery();q.Parameters.Clear();q.CommandText="UPDATE credit_reservations SET status='RELEASED',updated_at=UTC_TIMESTAMP(6) WHERE operation_id=@op";q.Parameters.AddWithValue("@op",operation);q.ExecuteNonQuery();tx.Commit();return reservation with{Status=ReservationStatus.Released,UpdatedAt=DateTimeOffset.UtcNow};
     }
+    public IReadOnlyList<CreditReservation> ExpireHeld(TimeSpan ttl)
+    {
+        // 截止点用数据库时钟计算：与 created_at 列（UTC_TIMESTAMP(6) 写入）同源，不受应用主机时钟漂移影响
+        var ttlSeconds=(long)Math.Max(1,Math.Ceiling(ttl.TotalSeconds));
+        // 先选出候选，再逐条走与 Release 相同的行锁路径：Settle/Release 与过期扫描
+        // 竞争同一 operation 时由 FOR UPDATE 串行化，状态已被改动的记录会被跳过。
+        List<Guid> candidates;
+        using(var c=database.Open()){using var q=c.CreateCommand();q.CommandText="SELECT operation_id FROM credit_reservations WHERE status='HELD' AND created_at<TIMESTAMPADD(SECOND,-@ttl,UTC_TIMESTAMP(6)) ORDER BY created_at LIMIT 1000";q.Parameters.AddWithValue("@ttl",ttlSeconds);using var r=q.ExecuteReader();candidates=[];while(r.Read())candidates.Add(ReadGuid(r,0));}
+        var released=new List<CreditReservation>(candidates.Count);
+        foreach(var operationId in candidates)
+        {
+            using var c=database.Open();using var tx=c.BeginTransaction();using var q=c.CreateCommand();q.Transaction=tx;
+            CreditReservation reservation;
+            try{reservation=LockReservation(q,operationId);}catch(CreditDomainException){continue;}
+            // 复核：候选与加锁之间可能已被 Settle/Release；按同一数据库时钟再判一次，避免误释放
+            if(reservation.Status!=ReservationStatus.Held){tx.Commit();continue;}
+            q.Parameters.Clear();q.CommandText="SELECT created_at<TIMESTAMPADD(SECOND,-@ttl,UTC_TIMESTAMP(6)) FROM credit_reservations WHERE operation_id=@op";q.Parameters.AddWithValue("@ttl",ttlSeconds);q.Parameters.AddWithValue("@op",operationId);
+            if(!(q.ExecuteScalar() is true)){tx.Commit();continue;}
+            q.Parameters.Clear();q.CommandText="UPDATE credit_accounts SET held_units=GREATEST(0,held_units-@held),updated_at=UTC_TIMESTAMP(6) WHERE user_id=@user";q.Parameters.AddWithValue("@held",reservation.EstimatedUnits);q.Parameters.AddWithValue("@user",reservation.UserId);q.ExecuteNonQuery();
+            q.Parameters.Clear();q.CommandText="SELECT balance_units FROM credit_accounts WHERE user_id=@user";q.Parameters.AddWithValue("@user",reservation.UserId);var balance=Convert.ToInt64(q.ExecuteScalar());
+            Ledger(q,reservation.UserId,operationId,CreditPolicy.ReservationExpiredEntryType,0,balance);
+            q.Parameters.Clear();q.CommandText="UPDATE credit_reservations SET status='RELEASED',updated_at=UTC_TIMESTAMP(6) WHERE operation_id=@op";q.Parameters.AddWithValue("@op",operationId);q.ExecuteNonQuery();
+            tx.Commit();released.Add(reservation with{Status=ReservationStatus.Released,UpdatedAt=DateTimeOffset.UtcNow});
+        }
+        return released;
+    }
+    public IReadOnlyList<CreditReservation> ListReservations(ReservationStatus? status,int limit)
+    {
+        using var c=database.Open();using var q=c.CreateCommand();
+        q.CommandText=status is null
+            ?"SELECT operation_id,user_id,operation_type,estimated_units,actual_units,status,created_at,updated_at FROM credit_reservations ORDER BY created_at DESC LIMIT @limit"
+            :"SELECT operation_id,user_id,operation_type,estimated_units,actual_units,status,created_at,updated_at FROM credit_reservations WHERE status=@status ORDER BY created_at DESC LIMIT @limit";
+        if(status is not null)q.Parameters.AddWithValue("@status",status.Value.ToString().ToUpperInvariant());
+        q.Parameters.AddWithValue("@limit",limit);using var r=q.ExecuteReader();var result=new List<CreditReservation>();while(r.Read())result.Add(ReadReservation(ReadGuid(r,0),r));return result;
+    }
     private CreditReservation LockReservation(MySqlCommand q,Guid operation){q.CommandText="SELECT user_id,operation_type,estimated_units,actual_units,status,created_at,updated_at FROM credit_reservations WHERE operation_id=@op FOR UPDATE";q.Parameters.AddWithValue("@op",operation);using var r=q.ExecuteReader();if(!r.Read())throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 预授权不存在。");return ReadReservation(operation,r);}
     private static CreditReservation ReadReservation(Guid id,MySqlDataReader r)=>new(id,ReadGuid(r,0),r.GetString(1),r.GetInt64(2),r.GetInt64(3),Enum.Parse<ReservationStatus>(r.GetString(4),true),Utc(r.GetDateTime(5)),Utc(r.GetDateTime(6)));
     private static Guid ReadGuid(MySqlDataReader reader,int ordinal)=>reader.GetValue(ordinal) switch
@@ -176,10 +211,12 @@ public sealed class MySqlCreditRepository(CreditDatabase database) : ICreditRepo
     private static CreditDomainException InvalidCode()=>new(422,"REDEMPTION_CODE_UNAVAILABLE","兑换码无效、已使用、已撤销或已过期。");private static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));private static DateTimeOffset Utc(DateTime value)=>new(DateTime.SpecifyKind(value,DateTimeKind.Utc));
 }
 
-public sealed class MemoryCreditRepository : ICreditRepository
+public sealed class MemoryCreditRepository(Func<DateTimeOffset>? clock = null) : ICreditRepository
 {
     private readonly object sync=new();private readonly Dictionary<Guid,CreditAccount> accounts=[];private readonly Dictionary<string,RedemptionCode> codes=new(StringComparer.OrdinalIgnoreCase);private readonly Dictionary<Guid,CreditReservation> reservations=[];
-    public CreditAccount Provision(Guid user){lock(sync){if(!accounts.TryGetValue(user,out var a)){var now=DateTimeOffset.UtcNow;a=new(user,CreditPolicy.InitialUnits,0,now,now);accounts[user]=a;}return a;}}
+    // 可注入时钟：测试用固定/推进时间确定性地验证预授权 TTL，生产保持 UtcNow。
+    private readonly Func<DateTimeOffset> _clock=clock??(static ()=>DateTimeOffset.UtcNow);
+    public CreditAccount Provision(Guid user){lock(sync){if(!accounts.TryGetValue(user,out var a)){var now=_clock();a=new(user,CreditPolicy.InitialUnits,0,now,now);accounts[user]=a;}return a;}}
     public IReadOnlyList<CreditAccount> ProvisionMany(IReadOnlyList<Guid> userIds)
     {
         lock(sync)
@@ -189,7 +226,7 @@ public sealed class MemoryCreditRepository : ICreditRepository
             {
                 if (!accounts.TryGetValue(user, out var a))
                 {
-                    var now = DateTimeOffset.UtcNow;
+                    var now = _clock();
                     a = new(user, CreditPolicy.InitialUnits, 0, now, now);
                     accounts[user] = a;
                 }
@@ -200,11 +237,13 @@ public sealed class MemoryCreditRepository : ICreditRepository
     }
     public CreditAccount? GetAccount(Guid user){lock(sync)return accounts.GetValueOrDefault(user);}
     public void DeleteAccount(Guid user){lock(sync){accounts.Remove(user);foreach(var id in reservations.Where(x=>x.Value.UserId==user).Select(x=>x.Key).ToArray())reservations.Remove(id);}}
-    public (CreditAccount,RedemptionCode) Redeem(Guid user,string code){lock(sync){if(!codes.TryGetValue(code,out var value)||value.Status!=RedemptionCodeStatus.Active||(value.ExpiresAt is not null&&value.ExpiresAt<=DateTimeOffset.UtcNow))throw new CreditDomainException(422,"REDEMPTION_CODE_UNAVAILABLE","兑换码无效、已使用、已撤销或已过期。");var a=accounts.GetValueOrDefault(user)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 账户不存在。");var now=DateTimeOffset.UtcNow;value=value with{Status=RedemptionCodeStatus.Redeemed,RedeemedBy=user,RedeemedAt=now};codes[code]=value;a=a with{BalanceUnits=a.BalanceUnits+value.CreditUnits,UpdatedAt=now};accounts[user]=a;return(a,value);}}
+    public (CreditAccount,RedemptionCode) Redeem(Guid user,string code){lock(sync){if(!codes.TryGetValue(code,out var value)||value.Status!=RedemptionCodeStatus.Active||(value.ExpiresAt is not null&&value.ExpiresAt<=_clock()))throw new CreditDomainException(422,"REDEMPTION_CODE_UNAVAILABLE","兑换码无效、已使用、已撤销或已过期。");var a=accounts.GetValueOrDefault(user)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 账户不存在。");var now=_clock();value=value with{Status=RedemptionCodeStatus.Redeemed,RedeemedBy=user,RedeemedAt=now};codes[code]=value;a=a with{BalanceUnits=a.BalanceUnits+value.CreditUnits,UpdatedAt=now};accounts[user]=a;return(a,value);}}
     public IReadOnlyList<RedemptionCode> ListCodes(){lock(sync)return codes.Values.OrderByDescending(x=>x.CreatedAt).ToArray();}
-    public IReadOnlyList<RedemptionCode> CreateCodes(Guid admin,int count,long units,DateTimeOffset? expires){lock(sync){var result=new List<RedemptionCode>();while(result.Count<count){var code="QZ-"+Convert.ToHexString(RandomNumberGenerator.GetBytes(10));if(codes.ContainsKey(code))continue;var value=new RedemptionCode(Guid.NewGuid(),code,units,RedemptionCodeStatus.Active,null,null,expires,DateTimeOffset.UtcNow,admin);codes[code]=value;result.Add(value);}return result;}}
+    public IReadOnlyList<RedemptionCode> CreateCodes(Guid admin,int count,long units,DateTimeOffset? expires){lock(sync){var result=new List<RedemptionCode>();while(result.Count<count){var code="QZ-"+Convert.ToHexString(RandomNumberGenerator.GetBytes(10));if(codes.ContainsKey(code))continue;var value=new RedemptionCode(Guid.NewGuid(),code,units,RedemptionCodeStatus.Active,null,null,expires,_clock(),admin);codes[code]=value;result.Add(value);}return result;}}
     public bool RevokeCode(Guid codeId){lock(sync){var pair=codes.FirstOrDefault(x=>x.Value.CodeId==codeId);if(pair.Value is null||pair.Value.Status!=RedemptionCodeStatus.Active)return false;codes[pair.Key]=pair.Value with{Status=RedemptionCodeStatus.Revoked};return true;}}
-    public CreditReservation Reserve(Guid user,Guid op,string type,long estimate){lock(sync){if(reservations.TryGetValue(op,out var old)){if(old.UserId!=user||old.OperationType!=type||old.EstimatedUnits!=estimate)throw new CreditDomainException(409,"IDEMPOTENCY_KEY_REUSED","operationId 已用于不同预授权。");return old;}var a=accounts.GetValueOrDefault(user)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 账户不存在。");if(a.AvailableUnits<estimate)throw new CreditDomainException(402,"CREDITS_INSUFFICIENT","credits 不足，需要先兑换 credits。",new{balance=CreditPolicy.ToCredits(a.AvailableUnits),required=CreditPolicy.ToCredits(estimate),purchaseUrl=CreditPolicy.PurchaseUrl});var now=DateTimeOffset.UtcNow;a=a with{HeldUnits=a.HeldUnits+estimate,UpdatedAt=now};accounts[user]=a;var r=new CreditReservation(op,user,type,estimate,0,ReservationStatus.Held,now,now);reservations[op]=r;return r;}}
-    public CreditReservation Settle(Guid op,long actual){lock(sync){var r=reservations.GetValueOrDefault(op)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 预授权不存在。");if(r.Status==ReservationStatus.Settled)return r;if(r.Status!=ReservationStatus.Held)throw new CreditDomainException(409,"STATE_CONFLICT","credits 预授权已经释放。");var a=accounts[r.UserId];var other=a.HeldUnits-r.EstimatedUnits;if(a.BalanceUnits-other<actual)throw new CreditDomainException(409,"CREDIT_ESTIMATE_EXCEEDED","实际消耗超过预授权且余额不足。");var now=DateTimeOffset.UtcNow;accounts[r.UserId]=a with{BalanceUnits=a.BalanceUnits-actual,HeldUnits=other,UpdatedAt=now};r=r with{ActualUnits=actual,Status=ReservationStatus.Settled,UpdatedAt=now};reservations[op]=r;return r;}}
-    public CreditReservation Release(Guid op){lock(sync){var r=reservations.GetValueOrDefault(op)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 预授权不存在。");if(r.Status!=ReservationStatus.Held)return r;var a=accounts[r.UserId];var now=DateTimeOffset.UtcNow;accounts[r.UserId]=a with{HeldUnits=Math.Max(0,a.HeldUnits-r.EstimatedUnits),UpdatedAt=now};r=r with{Status=ReservationStatus.Released,UpdatedAt=now};reservations[op]=r;return r;}}
+    public CreditReservation Reserve(Guid user,Guid op,string type,long estimate){lock(sync){if(reservations.TryGetValue(op,out var old)){if(old.UserId!=user||old.OperationType!=type||old.EstimatedUnits!=estimate)throw new CreditDomainException(409,"IDEMPOTENCY_KEY_REUSED","operationId 已用于不同预授权。");return old;}var a=accounts.GetValueOrDefault(user)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 账户不存在。");if(a.AvailableUnits<estimate)throw new CreditDomainException(402,"CREDITS_INSUFFICIENT","credits 不足，需要先兑换 credits。",new{balance=CreditPolicy.ToCredits(a.AvailableUnits),required=CreditPolicy.ToCredits(estimate),purchaseUrl=CreditPolicy.PurchaseUrl});var now=_clock();a=a with{HeldUnits=a.HeldUnits+estimate,UpdatedAt=now};accounts[user]=a;var r=new CreditReservation(op,user,type,estimate,0,ReservationStatus.Held,now,now);reservations[op]=r;return r;}}
+    public CreditReservation Settle(Guid op,long actual){lock(sync){var r=reservations.GetValueOrDefault(op)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 预授权不存在。");if(r.Status==ReservationStatus.Settled)return r;if(r.Status!=ReservationStatus.Held)throw new CreditDomainException(409,"STATE_CONFLICT","credits 预授权已经释放。");var a=accounts[r.UserId];var other=a.HeldUnits-r.EstimatedUnits;if(a.BalanceUnits-other<actual)throw new CreditDomainException(409,"CREDIT_ESTIMATE_EXCEEDED","实际消耗超过预授权且余额不足。");var now=_clock();accounts[r.UserId]=a with{BalanceUnits=a.BalanceUnits-actual,HeldUnits=other,UpdatedAt=now};r=r with{ActualUnits=actual,Status=ReservationStatus.Settled,UpdatedAt=now};reservations[op]=r;return r;}}
+    public IReadOnlyList<CreditReservation> ExpireHeld(TimeSpan ttl){lock(sync){var now=_clock();var createdBefore=now-ttl;var stale=reservations.Values.Where(x=>x.Status==ReservationStatus.Held&&x.CreatedAt<createdBefore).OrderBy(x=>x.CreatedAt).ToArray();var released=new List<CreditReservation>(stale.Length);foreach(var r in stale){var a=accounts[r.UserId];accounts[r.UserId]=a with{HeldUnits=Math.Max(0,a.HeldUnits-r.EstimatedUnits),UpdatedAt=now};var updated=r with{Status=ReservationStatus.Released,UpdatedAt=now};reservations[r.OperationId]=updated;released.Add(updated);}return released;}}
+    public IReadOnlyList<CreditReservation> ListReservations(ReservationStatus? status,int limit){lock(sync)return reservations.Values.Where(x=>status is null||x.Status==status).OrderByDescending(x=>x.CreatedAt).Take(limit).ToArray();}
+    public CreditReservation Release(Guid op){lock(sync){var r=reservations.GetValueOrDefault(op)??throw new CreditDomainException(404,"RESOURCE_NOT_FOUND","credits 预授权不存在。");if(r.Status!=ReservationStatus.Held)return r;var a=accounts[r.UserId];var now=_clock();accounts[r.UserId]=a with{HeldUnits=Math.Max(0,a.HeldUnits-r.EstimatedUnits),UpdatedAt=now};r=r with{Status=ReservationStatus.Released,UpdatedAt=now};reservations[op]=r;return r;}}
 }

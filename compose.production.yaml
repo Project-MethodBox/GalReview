@@ -58,10 +58,6 @@ services:
       GatewayMaterialText__ServiceKey: ${KNOWLEDGE_SERVICE_KEY:?KNOWLEDGE_SERVICE_KEY is required in production}
       Gateway__ServiceKey: ${KNOWLEDGE_SERVICE_KEY:?KNOWLEDGE_SERVICE_KEY is required in production}
 
-  galgame-service:
-    environment:
-      Gateway__ServiceKey: ${GALGAME_SERVICE_KEY:?GALGAME_SERVICE_KEY is required in production}
-
   render-service:
     environment:
       Gateway__ServiceKey: ${RENDER_SERVICE_KEY:?RENDER_SERVICE_KEY is required in production}

@@ -28,6 +28,8 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_PDF_PAGES = 50
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 JOB_PROGRESS: dict[str, dict[str, object]] = {}
+MAX_JOB_PROGRESS_ENTRIES = 512
+MAX_CANCELLED_JOB_ENTRIES = 1024
 # Paddle/oneDNN inference is not safe to run concurrently in one Python process.
 OCR_INFERENCE_LOCK = Lock()
 CANCELLED_JOBS: set[str] = set()
@@ -41,7 +43,8 @@ def _verify_gateway_key(provided: str | None) -> bool:
     """Constant-time comparison of the gateway key."""
     if not GATEWAY_KEY or not provided:
         return False
-    return hmac.compare_digest(GATEWAY_KEY, provided)
+    # encode 后比较：str 版 compare_digest 遇到非 ASCII header 值会抛 TypeError
+    return hmac.compare_digest(GATEWAY_KEY.encode("utf-8"), provided.encode("utf-8"))
 
 
 @app.middleware("http")
@@ -293,6 +296,14 @@ def cancel_ocr_job(job_id: str) -> dict[str, object]:
     return {"jobId": job_id, "status": "CANCELLED"}
 
 
+def _prune_job_state() -> None:
+    """JOB_PROGRESS/CANCELLED_JOBS 只增不删会随运行时间无限增长；超上限时丢弃最旧条目。"""
+    while len(JOB_PROGRESS) > MAX_JOB_PROGRESS_ENTRIES:
+        JOB_PROGRESS.pop(next(iter(JOB_PROGRESS)), None)
+    if len(CANCELLED_JOBS) > MAX_CANCELLED_JOB_ENTRIES:
+        CANCELLED_JOBS.clear()
+
+
 @app.post("/v1/ocr")
 def ocr(file: UploadFile = File(...), x_ocr_job_id: str | None = Header(default=None), x_ocr_mode: str | None = Header(default=None)) -> dict[str, list[dict[str, object]]]:
     # A sync endpoint runs in FastAPI's worker thread pool, leaving the event loop free for progress polling.
@@ -319,6 +330,7 @@ def ocr(file: UploadFile = File(...), x_ocr_job_id: str | None = Header(default=
 
         images = render_pdf(source, temporary, mode) if is_pdf else [source]
         if x_ocr_job_id:
+            _prune_job_state()
             JOB_PROGRESS[x_ocr_job_id] = {"status": "RUNNING", "currentPage": 0, "totalPages": len(images), "phase": "RECOGNIZING", "mode": mode}
         pages = []
         try:

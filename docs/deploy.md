@@ -674,6 +674,24 @@ docker compose --env-file .env -f compose.integration.yaml logs --tail=200 gatew
 - 若生成任务失败，检查对应预授权是否为 `RELEASED`；成功任务应为 `SETTLED`。`CREDIT_ESTIMATE_EXCEEDED` 需要人工核对估算和模型 usage，不得手工制造负余额。
 - 2026-08-08 之前的 CreditService 镜像可能假定 MySQL UUID 一定返回字符串，在当前 MySqlConnector 下会表现为预授权成功、结算或释放 500。更新时必须同时替换 CreditService 镜像，并以真实 MySQL 完成一次 `HELD -> SETTLED` 和一次 `HELD -> RELEASED`，不能只看 `/readyz`。
 
+### 用户可用额度莫名变少（悬挂预授权）
+
+正常路径下生成失败会由调用方立刻释放预授权。但两类残余窗口会让预授权停在 `HELD`：
+GalGame 启动恢复时 CreditService 恰好不可用（释放失败），或调用方进程在 `Reserve` 与 `Settle/Release`
+之间崩溃且无持久化任务记录。处置与兜底：
+
+1. **先查**：`GET /api/v1/admin/credit-reservations?status=HELD`（管理员）列出所有悬挂预授权，
+   响应的 `expiry` 字段给出当前 TTL。
+2. **TTL 兜底（默认开启）**：CreditService 每 `CREDITS_EXPIRY_SWEEP_INTERVAL`（默认 5 分钟）扫描，
+   把 `HELD` 超过 `CREDITS_HELD_TTL`（默认 24h）的预授权自动释放，并为每条写一笔
+   `RESERVATION_EXPIRED` ledger（`units=0`，余额不变，仅归还 held）。用户账单可据此展示「已过期释放」。
+3. **手动处置**：`POST /api/v1/admin/credit-reservations/expiry-sweep` 立即执行一轮清理；
+   `POST /api/v1/admin/credit-reservations/{operationId}/release` 释放单条（会写审计日志）。
+4. **回滚**：`CREDITS_EXPIRY_SWEEP_ENABLED=false` 单独关闭 TTL 清理，不影响其它功能。
+5. **告警信号**：`/metrics` 的 `credit_reservations_expired_total` 持续增长说明调用方补偿路径在漏释放；
+   GalGame `/readyz` 的 `abandonedCreditReleases` 增长说明 CreditService 曾长时间不可用。
+   TTL 建议先以 24h 上线观察 ledger 量，再逐步收紧。
+
 ### OCR 启动慢或识别失败
 
 OCR 镜像较大，首次加载模型也需要时间。检查容器资源、模型下载网络和 `ocr-service` 日志。OCRService 不应映射到公网，也不应由前端直接调用。

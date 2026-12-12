@@ -6,8 +6,26 @@ const http = require('http')
 // 后端网关：优先环境变量 GALREVIEW_GATEWAY_URL。
 // 打包发布物必须显式配置，避免静默把 API 指向用户本机的开发端口；
 // 开发态（electron .）保留本机集成栈默认端口。
+const https = require('https')
 const configuredGatewayUrl = process.env.GALREVIEW_GATEWAY_URL?.trim()
 const GATEWAY_URL = configuredGatewayUrl || (app.isPackaged ? null : 'http://127.0.0.1:5000')
+
+// 启动期解析一次：非法配置（无法解析/非 http(s)）视同未配置，走缺配置退出路径，
+// 避免每个代理请求现场 new URL 抛异常击穿主进程。
+const GATEWAY_ENDPOINT = (() => {
+  if (!GATEWAY_URL) return null
+  try {
+    const parsed = new URL(GATEWAY_URL)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return {
+      hostname: parsed.hostname,
+      port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+      secure: parsed.protocol === 'https:',
+    }
+  } catch {
+    return null
+  }
+})()
 const WEB_DIR = path.join(process.resourcesPath || __dirname, 'web')
 const LOCAL_WEB = fs.existsSync(path.join(WEB_DIR, 'index.html'))
   ? WEB_DIR
@@ -47,14 +65,19 @@ function startLocalServer() {
       const url = req.url || '/'
       // API 代理
       if (url.startsWith('/api/') || url.startsWith('/healthz')) {
-        const gateway = new URL(GATEWAY_URL)
-        const proxyReq = http.request(
+        if (!GATEWAY_ENDPOINT) {
+          res.writeHead(502, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ data: null, error: { code: 'GATEWAY_UNAVAILABLE', message: '网关未配置' }, traceId: 'desktop' }))
+          return
+        }
+        const transport = GATEWAY_ENDPOINT.secure ? https : http
+        const proxyReq = transport.request(
           {
-            hostname: gateway.hostname,
-            port: gateway.port || 80,
+            hostname: GATEWAY_ENDPOINT.hostname,
+            port: GATEWAY_ENDPOINT.port,
             path: url,
             method: req.method,
-            headers: { ...req.headers, host: gateway.host },
+            headers: { ...req.headers, host: `${GATEWAY_ENDPOINT.hostname}:${GATEWAY_ENDPOINT.port}` },
           },
           (proxyRes) => {
             res.writeHead(proxyRes.statusCode || 502, proxyRes.headers)
@@ -69,8 +92,16 @@ function startLocalServer() {
         return
       }
       // 静态资源
-      let filePath = path.join(LOCAL_WEB, decodeURIComponent(url.split('?')[0]))
-      if (!filePath.startsWith(LOCAL_WEB)) filePath = path.join(LOCAL_WEB, 'index.html')
+      let decodedPath = url.split('?')[0]
+      try {
+        decodedPath = decodeURIComponent(decodedPath)
+      } catch {
+        // 畸形转义序列（如 /%%）：按原始串处理，不让 URIError 击穿主进程
+      }
+      let filePath = path.join(LOCAL_WEB, decodedPath)
+      // path.relative 防穿越：前缀比较在 Windows 反斜杠/.. 场景下会被绕过
+      const rel = path.relative(LOCAL_WEB, filePath)
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) filePath = path.join(LOCAL_WEB, 'index.html')
       if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
         filePath = path.join(filePath, 'index.html')
       }
@@ -202,10 +233,10 @@ if (!gotLock) {
   })
 
   app.whenReady().then(() => {
-    if (!GATEWAY_URL) {
+    if (!GATEWAY_URL || !GATEWAY_ENDPOINT) {
       dialog.showErrorBox(
         '缺少网关配置',
-        '未配置后端网关地址。请设置环境变量 GALREVIEW_GATEWAY_URL（例如 https://galreview.example.com）后重新启动。',
+        '未配置或非法的后端网关地址。请设置环境变量 GALREVIEW_GATEWAY_URL 为合法的 http(s) 地址（例如 https://galreview.example.com）后重新启动。',
       )
       app.quit()
       return
@@ -224,6 +255,7 @@ if (!gotLock) {
 
 // 探测网关（供 preload / 启动提示）
 function probeGateway() {
+  if (!GATEWAY_URL || !GATEWAY_ENDPOINT) return Promise.resolve(false)
   return new Promise((resolve) => {
     const req = http.get(`${GATEWAY_URL}/healthz`, { timeout: 2000 }, (res) => {
       resolve(res.statusCode === 200)

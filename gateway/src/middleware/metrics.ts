@@ -32,6 +32,10 @@ function normalizePath(path: string): string {
     .slice(0, 120);
 }
 
+/** 路由基数上限：随机 404 等未识别路径不再新增条目，统一计入溢出桶 */
+const MAX_ROUTES = 1000;
+const OVERFLOW_KEY = 'OVERFLOW *';
+
 export function createMetricsRegistry(): MetricsRegistry {
   const started = Date.now();
   const requests = new Map<string, Bucket>();
@@ -41,7 +45,8 @@ export function createMetricsRegistry(): MetricsRegistry {
 
   return {
     onRequest(method, path, status, durationMs) {
-      const key = `${method.toUpperCase()} ${normalizePath(path)}`;
+      let key = `${method.toUpperCase()} ${normalizePath(path)}`;
+      if (!requests.has(key) && requests.size >= MAX_ROUTES) key = OVERFLOW_KEY;
       let bucket = requests.get(key);
       if (!bucket) {
         bucket = { count: 0, durationSumMs: 0, byStatus: new Map() };
@@ -82,8 +87,10 @@ export function createMetricsRegistry(): MetricsRegistry {
       lines.push('# HELP gateway_http_request_duration_ms_sum Sum of request durations');
       lines.push('# TYPE gateway_http_request_duration_ms_sum counter');
       for (const [key, bucket] of requests) {
+        const [method, ...rest] = key.split(' ');
+        const path = rest.join(' ');
         lines.push(
-          `gateway_http_request_duration_ms_sum{route="${key}"} ${bucket.durationSumMs.toFixed(1)}`,
+          `gateway_http_request_duration_ms_sum{method="${method}",path="${path}"} ${bucket.durationSumMs.toFixed(1)}`,
         );
       }
 

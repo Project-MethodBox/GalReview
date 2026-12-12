@@ -155,6 +155,11 @@ services:
       CreditStore__Provider: MySQL
       Admin__PrincipalId: ${GALREVIEW_ADMIN_PRINCIPAL_ID:-00000000-0000-4000-8000-000000000001}
       Credits__PurchaseUrl: ${CREDITS_PURCHASE_URL:-https://pay.ldxp.cn/shop/7CX09W5E}
+      # P2-1a 预授权 TTL 兜底：HELD 超过 TTL 自动释放并写 RESERVATION_EXPIRED ledger。
+      # 两个开关可单独关闸回滚，无需整版回退（见 docs/deploy.md「预授权 TTL」）。
+      Credits__HeldTtl: ${CREDITS_HELD_TTL:-24:00:00}
+      Credits__ExpirySweepEnabled: ${CREDITS_EXPIRY_SWEEP_ENABLED:-true}
+      Credits__ExpirySweepInterval: ${CREDITS_EXPIRY_SWEEP_INTERVAL:-00:05:00}
     depends_on:
       credit-mysql:
         condition: service_healthy

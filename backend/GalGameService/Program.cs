@@ -135,6 +135,8 @@ builder.Services.AddSingleton<PlanGraphClient>(sp => new PlanGraphClient(
 builder.Services.AddSingleton<GameGenerator>();
 builder.Services.AddSingleton<GameGenerationQueue>();
 builder.Services.AddHostedService<GameGenerationWorker>();
+builder.Services.AddSingleton<CreditReleaseRetryQueue>();
+builder.Services.AddHostedService<CreditReleaseRetryWorker>();
 
 var app = builder.Build();
 
@@ -189,6 +191,7 @@ app.MapGet("/readyz", (HttpContext c, IGameStore store) =>
         if (!ready)
             return Results.Json(ApiFailure.Create("NOT_READY", "MongoDB 未就绪", c.TraceIdentifier), statusCode: 503);
     }
+    var releaseQueue = app.Services.GetRequiredService<CreditReleaseRetryQueue>();
     return Results.Ok(ApiSuccess.Create(new
     {
         status = "ready",
@@ -196,6 +199,9 @@ app.MapGet("/readyz", (HttpContext c, IGameStore store) =>
         narrativeEnabled,
         narrativeModel,
         narrativePromptVersion,
+        // 运维观测：仍在排队等待释放的预授权数，与重试耗尽放弃的累计数
+        pendingCreditReleases = releaseQueue.PendingCount,
+        abandonedCreditReleases = releaseQueue.AbandonedCount,
     }, c.TraceIdentifier));
 });
 
