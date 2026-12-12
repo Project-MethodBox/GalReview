@@ -27,6 +27,11 @@ export const ids = {
   planId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   practiceSessionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   attemptId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  uploadedMaterialId: 'abababab-abab-4bab-8bab-abababababab',
+  ingestionJobId: 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  generationJobId: 'efefefef-efef-4fef-8fef-efefefefefef',
+  packageId: 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1',
+  reviewSessionId: 'f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2',
 }
 
 const NOW = '2026-09-30T08:00:00.000Z'
@@ -232,6 +237,50 @@ function makePlan(reviewPlanId: string, estimatedQuestionCount: number) {
   }
 }
 
+/**
+ * 最小可用游戏包（严格按 GamePackage 契约）：引导场景 + 一道单选题挑战 + 尾声。
+ * 题目挂在 choices 上（每个选项对应一个 choiceId），correct 标在正确选项上。
+ */
+function makeGamePackage() {
+  return {
+    packageId: ids.packageId,
+    schemaVersion: '1.0',
+    generatorVersion: 'generator-e2e',
+    reviewPlanId: ids.planId,
+    snapshotVersion: 'snap-e2e-1',
+    entrySceneId: 'scene-1',
+    scenes: [
+      {
+        sceneId: 'scene-1',
+        title: '第一幕',
+        dialogue: [{ speakerId: 'chr-1', text: '准备好了吗？我们开始吧。' }],
+        choices: [
+          { choiceId: 'c-start', questionId: ids.questionId, text: '开始挑战', nextSceneId: 'challenge-1', scoreDelta: 0, knowledgePointId: ids.pointId, answerKind: null, correct: null },
+        ],
+        knowledgeBindings: [{ knowledgePointId: ids.pointId, questionId: null, purpose: 'EXPLAIN' }],
+      },
+      {
+        sceneId: 'challenge-1',
+        title: '挑战',
+        dialogue: [{ speakerId: 'chr-1', text: QUESTION_PROMPT }],
+        choices: [
+          { choiceId: 'c-a', questionId: ids.questionId, text: OPTION_A_TEXT, nextSceneId: 'scene-end', scoreDelta: 5, knowledgePointId: ids.pointId, answerKind: 'CHOICE', correct: true },
+          { choiceId: 'c-b', questionId: ids.questionId, text: OPTION_B_TEXT, nextSceneId: 'scene-end', scoreDelta: 0, knowledgePointId: ids.pointId, answerKind: 'CHOICE', correct: false },
+        ],
+        knowledgeBindings: [{ knowledgePointId: ids.pointId, questionId: ids.questionId, purpose: 'QUESTION' }],
+      },
+      {
+        sceneId: 'scene-end',
+        title: '尾声',
+        dialogue: [{ speakerId: 'chr-1', text: '这一幕到这里。' }],
+        choices: [],
+        knowledgeBindings: [{ knowledgePointId: ids.pointId, questionId: ids.questionId, purpose: 'FEEDBACK' }],
+      },
+    ],
+    assets: [],
+  }
+}
+
 function makeAnswer() {
   return {
     attemptId: ids.attemptId,
@@ -248,12 +297,40 @@ function makeAnswer() {
   }
 }
 
-interface MockState {
+/** 掌握度记录：链路③断言「完成一幕后掌握度被更新」的观测点 */
+interface MasteryRecordState {
+  pointId: string
+  score: number
+  repetitions: number
+  lastReviewedAt: string | null
+  version: number
+}
+
+export interface MockState {
   projects: ReturnType<typeof makeProject>[]
   practiceSessionAnswers: ReturnType<typeof makeAnswer>[]
   practiceSessionStatus: 'ACTIVE' | 'COMPLETED'
   /** 图谱归属册：立册链路会校验 studyProjectId === 当前 projectId */
   graphOwnerId: string
+  /** 下一次答题是否判错（链路①错题分支） */
+  nextAnswerCorrect: boolean
+  /** 已上传资料（链路①） */
+  uploadedMaterial: ReturnType<typeof makeMaterial> | null
+  ingestionJobStatus: 'QUEUED' | 'RUNNING' | 'SUCCEEDED'
+  /** 积分余额（链路②）：available < required 时生成被 402 拒绝 */
+  creditBalance: { balance: number; available: number; held: number }
+  /** 下一次生成请求是否因积分不足被拒 */
+  rejectNextGenerationForCredits: boolean
+  /** 生成请求累计次数（链路②断言被拒后余额查询/重试行为） */
+  generationRequests: number
+  /** 掌握度记录（链路③） */
+  mastery: MasteryRecordState[]
+  /** 已提交的故事结果次数（链路③断言证据回传） */
+  reviewResultSubmissions: number
+  /** 最后一次结果提交携带的作答证据（链路③断言内容） */
+  lastSubmittedAnswers: Array<{ questionId: string; correct: boolean; knowledgePointId: string }>
+  reviewCurrentSceneId: string | null
+  reviewProgressVersion: number
 }
 
 function newPracticeSession(state: MockState) {
@@ -291,7 +368,16 @@ function practiceSessionPayload(state: MockState) {
  * `withExistingProject=true` 时列表预置一份带图谱的研习册（进入旧册路径）；
  * 创建项目路径对两种预置都兼容。
  */
-export async function installApiMocks(page: Page, options: { withExistingProject?: boolean } = {}) {
+export interface InstallApiMocksOptions {
+  withExistingProject?: boolean
+  /** 预置一份可用的积分余额（默认充足） */
+  creditBalance?: { balance: number; available: number; held: number }
+}
+
+/**
+ * 在 page 上安装全部 API mock，并返回可观测的 mock 状态（供用例断言「后端收到了什么」）。
+ */
+export async function installApiMocks(page: Page, options: InstallApiMocksOptions = {}): Promise<MockState> {
   const withExistingProject = options.withExistingProject ?? true
   const state: MockState = {
     projects: withExistingProject ? [makeProject(ids.existingProjectId, true)] : [],
@@ -299,6 +385,17 @@ export async function installApiMocks(page: Page, options: { withExistingProject
     practiceSessionStatus: 'ACTIVE',
     // 既有册预置时图谱归属既有册；立册链路会改写为新建册
     graphOwnerId: ids.existingProjectId,
+    nextAnswerCorrect: true,
+    uploadedMaterial: null,
+    ingestionJobStatus: 'QUEUED',
+    creditBalance: options.creditBalance ?? { balance: 1, available: 1, held: 0 },
+    rejectNextGenerationForCredits: false,
+    generationRequests: 0,
+    mastery: [{ pointId: ids.pointId, score: 0.4, repetitions: 0, lastReviewedAt: null, version: 1 }],
+    reviewResultSubmissions: 0,
+    lastSubmittedAnswers: [],
+    reviewCurrentSceneId: 'scene-1',
+    reviewProgressVersion: 0,
   }
 
   await page.route('**/api/v1/**', async (route: Route) => {
@@ -360,7 +457,8 @@ export async function installApiMocks(page: Page, options: { withExistingProject
 
     // ---- materials ----
     if (method === 'GET' && path === '/materials') {
-      return route.fulfill(json({ items: [makeMaterial()], nextCursor: null }))
+      const items = state.uploadedMaterial ? [state.uploadedMaterial, makeMaterial()] : [makeMaterial()]
+      return route.fulfill(json({ items, nextCursor: null }))
     }
 
     // ---- practice-projects ----
@@ -471,6 +569,83 @@ export async function installApiMocks(page: Page, options: { withExistingProject
       return route.fulfill(json(makePlan(ids.planId, 1)))
     }
 
+    // ---- auth: 注册（链路①起点）----
+    if (method === 'POST' && path === '/auth/registrations') {
+      return route.fulfill(json({
+        session: {
+          sessionId: ids.authSessionId,
+          userId: ids.userId,
+          status: 'ACTIVE',
+          createdAt: NOW,
+          expiresAt: '2026-10-01T08:00:00.000Z',
+        },
+        tokens: {
+          accessToken: 'e2e-access-token',
+          refreshToken: 'e2e-refresh-token',
+          tokenType: 'Bearer',
+          expiresInSeconds: 3600,
+        },
+      }), 201)
+    }
+
+    // ---- materials: 上传 → ingestion 轮询（链路①）----
+    if (method === 'POST' && path === '/materials') {
+      const uploaded = { ...makeMaterial(), materialId: ids.uploadedMaterialId, displayName: 'E2E 上传讲义', status: 'PROCESSING', latestIngestionJobId: ids.ingestionJobId }
+      state.uploadedMaterial = uploaded
+      state.ingestionJobStatus = 'QUEUED'
+      return route.fulfill(json(uploaded), 201)
+    }
+    if (method === 'GET' && path === `/ingestion-jobs/${ids.ingestionJobId}`) {
+      // 每次轮询前进一步：QUEUED → RUNNING → SUCCEEDED（模拟「等待成题」）
+      const next = state.ingestionJobStatus === 'QUEUED' ? 'RUNNING' : 'SUCCEEDED'
+      state.ingestionJobStatus = next
+      if (next === 'SUCCEEDED' && state.uploadedMaterial) {
+        // 成题完成：资料回到 READY，出现在资料列表中，立册时可选为主资料
+        state.uploadedMaterial = { ...state.uploadedMaterial, status: 'READY' }
+      }
+      return route.fulfill(json({
+        jobId: ids.ingestionJobId,
+        materialId: ids.uploadedMaterialId,
+        status: next,
+        progress: next === 'QUEUED' ? 0 : next === 'RUNNING' ? 40 : 100,
+        parserVersion: 'parser-e2e',
+        error: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }))
+    }
+
+    // ---- credits: 余额查询（链路②：被拒后余额不变）----
+    if (method === 'GET' && path === '/credits/balance') {
+      return route.fulfill(json({
+        userId: ids.userId,
+        balance: state.creditBalance.balance,
+        available: state.creditBalance.available,
+        held: state.creditBalance.held,
+        updatedAt: NOW,
+      }))
+    }
+
+    // ---- mastery: 掌握度记录（链路③观测点）----
+    if (method === 'GET' && path.startsWith('/mastery-records')) {
+      return route.fulfill(json({
+        items: state.mastery.map((item) => ({
+          userId: ids.userId,
+          pointId: item.pointId,
+          score: item.score,
+          reason: item.lastReviewedAt ? 'review' : 'seed',
+          repetitions: item.repetitions,
+          easinessFactor: 2.5,
+          intervalDays: 1,
+          nextReviewAt: NOW,
+          lastReviewedAt: item.lastReviewedAt,
+          lapses: 0,
+          version: item.version,
+        })),
+        nextCursor: null,
+      }))
+    }
+
     // ---- practice sessions ----
     if (method === 'POST' && path === '/practice-sessions') {
       return route.fulfill(json(newPracticeSession(state)))
@@ -481,6 +656,15 @@ export async function installApiMocks(page: Page, options: { withExistingProject
     const answerMatch = path.match(/^\/practice-sessions\/([^/]+)\/answers\/([^/]+)$/)
     if (method === 'PUT' && answerMatch) {
       const answer = makeAnswer()
+      // 错答分支：判为错误但已形成判定，系统据此安排后续温习（错题进入复习队列）
+      if (!state.nextAnswerCorrect) {
+        answer.outcome = 'INCORRECT'
+        answer.correct = false
+        answer.similarity = 0.2
+        answer.quality = 0
+        answer.awardedScore = 0
+      }
+      state.nextAnswerCorrect = true
       state.practiceSessionAnswers = [answer]
       return route.fulfill(json(answer))
     }
@@ -495,7 +679,171 @@ export async function installApiMocks(page: Page, options: { withExistingProject
       }))
     }
 
+    // ---- review plans: 故事页读取不可变计划快照（链路②③）----
+    const reviewPlanMatch = path.match(/^\/review-plans\/([^/]+)$/)
+    if (method === 'GET' && reviewPlanMatch) {
+      return route.fulfill(json(makePlan(reviewPlanMatch[1], 6)))
+    }
+
+    // ---- game generations（链路②③）----
+    if (method === 'POST' && path === '/game-generations') {
+      state.generationRequests += 1
+      if (state.rejectNextGenerationForCredits) {
+        // 402：后端在预授权阶段拒绝，未扣除任何额度
+        return route.fulfill({
+          ...failure(402, 'CREDITS_INSUFFICIENT', 'credits 不足，需要先兑换 credits。'),
+          body: JSON.stringify({
+            data: null,
+            error: {
+              code: 'CREDITS_INSUFFICIENT',
+              message: 'credits 不足，需要先兑换 credits。',
+              details: { balance: state.creditBalance.available, required: 0.5, purchaseUrl: 'https://shop.example.com/credits' },
+            },
+            traceId: TRACE_ID,
+          }),
+        })
+      }
+      return route.fulfill(json({
+        generationId: ids.generationJobId,
+        status: 'SUCCEEDED',
+        progress: 100,
+        packageId: ids.packageId,
+        generatorVersion: 'generator-e2e',
+        error: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }), 202)
+    }
+    if (method === 'GET' && path === `/game-generations/${ids.generationJobId}`) {
+      return route.fulfill(json({
+        generationId: ids.generationJobId,
+        status: 'SUCCEEDED',
+        progress: 100,
+        packageId: ids.packageId,
+        generatorVersion: 'generator-e2e',
+        error: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }))
+    }
+
+    // ---- game packages（链路③）----
+    if (method === 'GET' && path === `/game-packages/${ids.packageId}`) {
+      return route.fulfill(json({
+        packageId: ids.packageId,
+        schemaVersion: '1.0',
+        generatorVersion: 'generator-e2e',
+        reviewPlanId: ids.planId,
+        snapshotVersion: 'snap-e2e-1',
+        entrySceneId: 'scene-1',
+        sceneCount: 2,
+        checksum: 'sha256-e2e-package',
+        contentUrl: `/api/v1/game-packages/${ids.packageId}/content`,
+        ownerUserId: ids.userId,
+        createdAt: NOW,
+      }))
+    }
+    if (method === 'GET' && path === `/game-packages/${ids.packageId}/content`) {
+      // 原样 JSON（非信封）：与 requestRawJson 的契约一致
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeGamePackage()),
+      })
+    }
+
+    // ---- render runtime: 无 WASM 时走 shell 降级，不依赖运行时 ----
+    if (method === 'GET' && path === '/render-runtime/manifest') {
+      return route.fulfill(json({
+        wasmVersion: 'e2e-shell',
+        supportedSchemaVersions: ['1.0'],
+        // 桩运行时（e2e/runtimeStub.ts）不请求这些地址，但会校验其为合法 URL
+        wasmUrl: '/api/v1/render-runtime/runtime.wasm',
+        jsAdapterUrl: '/api/v1/render-runtime/adapter.js',
+        checksum: 'sha256-e2e',
+        runtimeMode: 'FULL',
+        // 服务端会话模式：进度/事件/结果都回传 RenderService——掌握度只能经这条路写入
+        reviewSessionsAvailable: true,
+        wasmAbiComplete: false,
+      }))
+    }
+
+    // ---- review sessions: 创建 / 进度 / 结果（链路③）----
+    if (method === 'POST' && path === '/review-sessions') {
+      return route.fulfill(json({
+        sessionId: ids.reviewSessionId,
+        userId: ids.userId,
+        packageId: ids.packageId,
+        reviewPlanId: ids.planId,
+        snapshotVersion: 'snap-e2e-1',
+        status: 'CREATED',
+        currentSceneId: 'scene-1',
+        progressVersion: 0,
+        startedAt: null,
+        completedAt: null,
+      }), 201)
+    }
+    if (method === 'GET' && path === `/review-sessions/${ids.reviewSessionId}`) {
+      return route.fulfill(json({
+        sessionId: ids.reviewSessionId,
+        userId: ids.userId,
+        packageId: ids.packageId,
+        reviewPlanId: ids.planId,
+        snapshotVersion: 'snap-e2e-1',
+        status: 'RUNNING',
+        currentSceneId: state.reviewCurrentSceneId,
+        progressVersion: state.reviewProgressVersion,
+        startedAt: NOW,
+        completedAt: null,
+      }))
+    }
+    if (method === 'PUT' && path === `/review-sessions/${ids.reviewSessionId}/progress`) {
+      const body = route.request().postDataJSON() as { expectedVersion: number; currentSceneId: string; visitedSceneIds: string[] }
+      // 乐观并发：版本不匹配返回 409，与真实 RenderService 语义一致
+      if (body.expectedVersion !== state.reviewProgressVersion) {
+        return route.fulfill(failure(409, 'STATE_CONFLICT', '进度版本已变化，请刷新后重试。'))
+      }
+      state.reviewProgressVersion += 1
+      state.reviewCurrentSceneId = body.currentSceneId
+      return route.fulfill(json({
+        sessionId: ids.reviewSessionId,
+        version: state.reviewProgressVersion,
+        currentSceneId: body.currentSceneId,
+        visitedSceneIds: body.visitedSceneIds,
+        runtimeState: body.runtimeState ?? {},
+      }))
+    }
+    if (method === 'POST' && path === `/review-sessions/${ids.reviewSessionId}/events`) {
+      const body = route.request().postDataJSON() as { events: unknown[] }
+      return route.fulfill(json({ accepted: body.events.length, duplicates: 0 }))
+    }
+    if (method === 'PUT' && path === `/review-sessions/${ids.reviewSessionId}/result`) {
+      // 完成一幕：证据回传 → KnowledgeService 更新掌握度
+      const body = route.request().postDataJSON() as { answerResults?: Array<{ questionId: string; correct: boolean; knowledgePointId: string }>; idempotencyKey?: string }
+      state.reviewResultSubmissions += 1
+      state.lastSubmittedAnswers = (body.answerResults ?? []).map((item) => ({
+        questionId: item.questionId,
+        correct: item.correct,
+        knowledgePointId: item.knowledgePointId,
+      }))
+      state.mastery = state.mastery.map((item) => ({
+        ...item,
+        score: Math.min(1, item.score + 0.3),
+        repetitions: item.repetitions + 1,
+        lastReviewedAt: NOW,
+        version: item.version + 1,
+      }))
+      return route.fulfill(json({
+        resultId: 'f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3',
+        sessionId: ids.reviewSessionId,
+        status: 'ACCEPTED',
+        submittedAt: NOW,
+      }))
+    }
+
     // ---- 兜底：未覆盖的 /api/v1 请求显式失败，避免静默 404 让冒烟假绿 ----
     return route.fulfill(failure(404, 'NOT_FOUND', `E2E mock 未覆盖: ${method} ${path}`))
   })
+
+  return state
 }

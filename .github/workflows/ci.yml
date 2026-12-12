@@ -9,7 +9,7 @@ name: CI
 #   - Gateway：build + test
 #   - RenderService：build + test
 #   - Frontend：typecheck + build
-#   - Frontend E2E（可选，Playwright 冒烟；稳定绿一周后转必需）
+#   - Frontend E2E（Playwright：三条主链路必需 + 冒烟可选）
 # 触发：main 分支推送 + 指向 main 的 PR
 # 说明：ModelService Integration 测试依赖真实 ONNX 资产（~500MB，OSCA/下载器），
 #       CI 只跑不依赖资产的 Domain/Persistence 单元测试；资产门禁由部署脚本负责。
@@ -314,11 +314,50 @@ jobs:
       - name: Build
         run: npm run build
 
-  # T11 前端 E2E 冒烟（Playwright）。
-  # 稳定性策略：API 一律 page.route mock，不依赖真实后端，因此与 dotnet/gateway
-  # job 解耦、可并行。当前为可选 job（continue-on-error），不阻塞主链路；
-  # **CI 里 E2E job 稳定绿一周后转必需**（去掉 continue-on-error 并纳入必需检查）。
-  frontend-e2e:
+  # 前端 E2E（Playwright；API 一律 page.route mock，不依赖真实后端）。
+  # 分两层：
+  #   - 主链路（注册→上传→成题→练习、积分不足、故事回响→掌握度）**必需**：UI 回归打断主线时 CI 红。
+  #   - 冒烟（登录→答题等）可选（continue-on-error），稳定绿一周后转必需。
+  # 两者都通过 VITE_E2E_RUNTIME_STUB=1 把 WASM 渲染层替换为 JS 桩（仅渲染层，业务链路真实）。
+  frontend-e2e-flows:
+    name: Frontend E2E main flows (required)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E main flows (desktop + mobile viewports)
+        run: npx playwright test e2e/main-flows.spec.ts
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e-flows-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+  frontend-e2e-smoke:
     name: Frontend E2E smoke (optional)
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
@@ -345,18 +384,17 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run E2E smoke (desktop + mobile viewports)
-        run: npm run test:e2e
+        run: npx playwright test e2e/smoke.spec.ts
 
       - name: Upload Playwright report
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-e2e-report
+          name: frontend-e2e-smoke-report
           path: |
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
-
   desktop:
     name: Desktop (Electron)
     needs: changes

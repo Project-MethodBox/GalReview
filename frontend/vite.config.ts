@@ -1,5 +1,26 @@
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+
+/**
+ * E2E 专用：Playwright 的 webServer 以 VITE_E2E_RUNTIME_STUB=1 启动 Vite dev 时，
+ * 把 WASM 渲染运行时替换为纯 JS 桩（e2e/runtimeStub.ts）。仅替换「渲染」一层，
+ * 故事回响的业务链路（计划→生成→游戏包→会话→作答→结果回传→掌握度）仍走真实代码。
+ * 不设置该变量时（日常开发、生产构建）零影响。
+ */
+const e2eRuntimeAlias = process.env.VITE_E2E_RUNTIME_STUB === '1'
+  ? {
+      resolve: {
+        alias: [
+          {
+            // 匹配各页面里的相对导入（如 '../../lib/runtime'）
+            find: /^[./]*.*\/lib\/runtime$/,
+            replacement: fileURLToPath(new URL('./e2e/runtimeStub.ts', import.meta.url)),
+          },
+        ],
+      },
+    }
+  : {}
 
 function serveDevelopmentWikiIndex() {
   return {
@@ -21,6 +42,7 @@ function serveDevelopmentWikiIndex() {
 }
 
 export default defineConfig({
+  ...e2eRuntimeAlias,
   plugins: [react(), serveDevelopmentWikiIndex()],
   build: {
     sourcemap: false,

@@ -46,7 +46,9 @@ export default defineConfig({
     },
   ],
   webServer: {
+    // VITE_E2E_RUNTIME_STUB=1：Vite 把 WASM 渲染运行时替换为 e2e/runtimeStub.ts（见 vite.config.ts）
     command: `npm run dev -- --port ${PORT} --strictPort`,
+    env: { VITE_E2E_RUNTIME_STUB: '1' },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
