@@ -206,3 +206,39 @@
   .landing-review-mock__list > span { grid-template-columns: 26px 1fr; }
   .landing-review-mock__list small { grid-column: 2; }
 }
+
+/* ===== 复习调度、连续性与复习日历（方案 §6 / §8 / §7.4） ===== */
+.practice-scheduler-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; align-items: start; }
+.review-scheduler-panel, .review-calendar, .today-panel { display: grid; gap: 12px; padding: 20px 22px; border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--surface); }
+.review-scheduler-panel h3, .review-calendar h3 { margin: 0; font-size: 18px; }
+.review-scheduler-panel__hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.review-scheduler-panel__controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.review-scheduler-panel__controls label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.review-scheduler-panel__controls select, .review-scheduler-panel__controls input { min-height: 42px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); background: var(--field); }
+.review-scheduler-panel__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.review-scheduler-panel__actions .status-line { margin: 0; }
+.today-panel__header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.today-panel__stats { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 13px; }
+.today-panel__tasks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.today-panel__tasks li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; }
+.today-panel__tasks li.is-done { color: var(--muted); }
+.today-panel__tasks small { margin-left: auto; color: var(--muted); }
+.today-panel__empty { color: var(--muted); }
+.review-calendar__weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; color: var(--muted); font-size: 11px; text-align: center; }
+.review-calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.review-calendar__day { display: grid; place-items: center; min-height: 32px; border: 1px solid transparent; border-radius: 10px; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.review-calendar__day.is-outside { color: var(--muted); opacity: .55; }
+.review-calendar__day.is-active { border-color: var(--rule); background: var(--surface-soft); font-weight: 600; }
+.review-calendar__heatmap { display: grid; gap: 6px; margin-top: 8px; }
+.review-calendar__heatmap-label { color: var(--muted); font-size: 11px; }
+.review-calendar__heatmap-grid { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); grid-auto-rows: 10px; gap: 3px; }
+.review-calendar__heatmap-grid i { border-radius: 3px; background: var(--surface-soft); }
+.review-calendar__heatmap-grid i.is-active { background: var(--brand); }
+.review-preview-intervals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.review-preview-intervals__button { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 14px; color: var(--ink); background: var(--field); cursor: pointer; text-align: left; }
+.review-preview-intervals__button:disabled { opacity: .5; cursor: not-allowed; }
+.review-preview-intervals__button small { color: var(--muted); font-size: 11px; }
+@media (max-width: 900px) {
+  .practice-scheduler-layout { grid-template-columns: minmax(0, 1fr); }
+  .review-scheduler-panel__controls { grid-template-columns: minmax(0, 1fr); }
+}

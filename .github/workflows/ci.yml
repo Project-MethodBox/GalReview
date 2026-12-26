@@ -347,6 +347,15 @@ jobs:
       - name: Run E2E main flows (desktop + mobile viewports)
         run: npx playwright test e2e/main-flows.spec.ts
 
+      - name: Run E2E scheduler switch flow (required)
+        run: npx playwright test e2e/scheduler-switch.spec.ts
+
+      - name: Run E2E learning loop flow (required)
+        run: npx playwright test e2e/learning-loop.spec.ts
+
+      - name: Run E2E story playback flow (required)
+        run: npx playwright test e2e/story-playback.spec.ts
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4

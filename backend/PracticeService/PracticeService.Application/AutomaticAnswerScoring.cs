@@ -28,6 +28,8 @@ public sealed class AutomaticAnswerScorer(IFacetAdjudicator adjudicator) : IAnsw
                 answer.Length == 1 && expected.Length == 1 &&
                 PracticeRules.NormalizeTrueFalse(answer[0]) == PracticeRules.NormalizeTrueFalse(expected[0])),
             PracticeQuestionKind.FillBlank => FillBlank(question, answer, expected),
+            // 挖空题复用填空的等价判定（同义 / 大小写 / 全半角），不另立一套判分口径。
+            PracticeQuestionKind.Cloze => FillBlank(question, answer, expected),
             _ => await SubjectiveAsync(question, answer, expected, cancellationToken)
         };
     }

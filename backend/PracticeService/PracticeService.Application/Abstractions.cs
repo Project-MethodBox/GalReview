@@ -21,6 +21,11 @@ public interface IPracticeRepository
     PracticeJob? GetJob(Guid id);
     PracticeJob? FindJob(Guid ownerUserId, Guid projectId, Guid idempotencyKey);
     void SaveJob(PracticeJob value);
+    IReadOnlyList<PracticeSession> ListSessions(Guid projectId);
+    WrongQuestionRound? GetWrongQuestionRound(Guid projectId, Guid ownerUserId);
+    void SaveWrongQuestionRound(WrongQuestionRound round);
+    KnowledgePointReview? GetKnowledgePointReview(Guid projectId, Guid knowledgePointId);
+    void SaveKnowledgePointReview(KnowledgePointReview review);
 }
 
 public sealed record ReferenceFacet(string Claim);
@@ -83,7 +88,9 @@ public sealed record QuestionGenerationInput(
     IReadOnlyList<PracticeQuestionKind> Kinds,
     int? RequestedTargetCount,
     IReadOnlyList<PlanGraphPoint> Points,
-    string GeneratorVersion);
+    string GeneratorVersion,
+    // 研习册级复核策略：Manual 让全部自动成题先进待复核队列。
+    ProjectReviewMode ReviewMode = ProjectReviewMode.Auto);
 
 public sealed record QuestionGenerationEstimate(
     int ResolvedTargetCount,

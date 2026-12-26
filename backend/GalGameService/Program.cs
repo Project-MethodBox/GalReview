@@ -116,6 +116,8 @@ builder.Services.AddSingleton<ITtsClient>(sp => new MiMoTtsClient(
     sp.GetRequiredService<IHttpClientFactory>(),
     voiceOptions));
 builder.Services.AddSingleton<PackageVoiceService>();
+// 故事进度与播放档案（§12.4 / §12.6）：未注册时端点自动回退到进程内存储
+builder.Services.AddSingleton<IStoryProgressStore, MongoStoryProgressStore>();
 if (useMongoStore)
 {
     builder.Services.AddSingleton<IGameStore>(sp => new MongoGameStore(
@@ -210,6 +212,9 @@ app.MapGameGenerationEndpoints(gatewayKey, isMockMode, narrativeEnabled, narrati
 
 // 端点 3-5：游戏包读取 / 音频 / INTERNAL 校验（已拆至 GamePackageEndpoints）
 app.MapGamePackageEndpoints(gatewayKey, packageReaderAllowedServices, validationAllowedServices);
+
+// 端点 6+：故事回响引擎（§12：画廊 / 进度 / 预览 / 钩子 / i18n / .galpack 携带）
+app.MapStoryEndpoints(gatewayKey);
 
 app.Run();
 

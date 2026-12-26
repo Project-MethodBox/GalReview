@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { DEFAULT_CPS, nextTypedLength, typingDelayMs } from '../../lib/storyPlayback'
 import type { GameScene } from '../../types/api'
 
-export function useDialogueTyping(sceneId: string, scene: GameScene | undefined, locked: boolean) {
+export function useDialogueTyping(sceneId: string, scene: GameScene | undefined, locked: boolean, cps: number | null = DEFAULT_CPS) {
   const [dialogueIndex, setDialogueIndex] = useState(0)
   const [typedLength, setTypedLength] = useState(0)
   const dialogueScrollRef = useRef<HTMLDivElement | null>(null)
@@ -22,15 +23,20 @@ export function useDialogueTyping(sceneId: string, scene: GameScene | undefined,
   useEffect(() => {
     setTypedLength(0)
     if (!dialogueCharacters.length) return undefined
+    // 关掉打字机（cps 为空）时整句立即显示；否则按 CPS 逐字推进。
+    if (!cps || cps <= 0) {
+      setTypedLength(dialogueCharacters.length)
+      return undefined
+    }
     const timer = window.setInterval(() => {
       setTypedLength((current) => {
-        const next = current + 1
+        const next = nextTypedLength(dialogueCharacters.length, current, cps)
         if (next >= dialogueCharacters.length) window.clearInterval(timer)
-        return Math.min(next, dialogueCharacters.length)
+        return next
       })
-    }, 52)
+    }, typingDelayMs(cps))
     return () => window.clearInterval(timer)
-  }, [dialogueCharacters])
+  }, [dialogueCharacters, cps])
 
   // 长对白打字时保持可见底部；用户手动上滑后不强行抢回滚动
   useEffect(() => {
@@ -52,5 +58,11 @@ export function useDialogueTyping(sceneId: string, scene: GameScene | undefined,
     setDialogueIndex((current) => Math.min(current + 1, scene.dialogue.length - 1))
   }
 
-  return { dialogueIndex, currentDialogue, typedDialogue, dialogueTyping, dialogueCompleted, dialogueScrollRef, advanceDialogue }
+  /** 跳到指定对白（回到上一句、读档时用）。只改播放位置，不动计分。 */
+  function goTo(index: number) {
+    if (!scene) return
+    setDialogueIndex(Math.max(0, Math.min(index, scene.dialogue.length - 1)))
+  }
+
+  return { dialogueIndex, currentDialogue, typedDialogue, dialogueTyping, dialogueCompleted, dialogueScrollRef, advanceDialogue, goTo }
 }

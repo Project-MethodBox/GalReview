@@ -1,0 +1,56 @@
+# 千知万理 · GalReview
+
+> 面向外部 Agent 与工具的**服务目录**（对应《深度优化方案》§13.6「三件套」）。
+> 人类阅读入口：`README.md`；接口契约：`docs/contract.md`；使用手册：`wiki/`。
+> 术语表与「避免」列：`CONTEXT.md`；协作与人审条款：`AGENTS.md`。
+
+## 服务目录
+
+| 服务 | 目录 | 端口（默认） | 职责 | 权威存储 |
+|---|---|---|---|---|
+| API Gateway | `gateway/` | 8080 | 路由归属、鉴权、限流、链路头、Cookie 会话桥接 | 无（不保存业务状态） |
+| UserService | `backend/UserService/` | 5101 | 用户资料与学习偏好 | MySQL |
+| AuthService | `backend/AuthService/` | 5102 | 注册、会话、令牌、密码恢复、管理员治理 | MySQL |
+| FileService | `backend/FileService/` | 5103 | 上传、GridFS、解析任务、规范化文本 | MongoDB + GridFS |
+| KnowledgeService | `backend/KnowledgeService/` | 5104 | 知识图谱、知识点、复习计划、掌握度与调度 | Neo4j |
+| PracticeService | `backend/PracticeService/` | 5107 | 学习项目、题库、练习、考试、项目包 | MongoDB + GridFS |
+| GalGameService | `backend/GalGameService/` | 5106 | 故事生成任务、游戏包与 schema | MongoDB |
+| RenderService | `backend/RenderService/` | 5105 | 复习会话、进度、结果、WASM 运行时 | 运行时本地 |
+| CreditService | `backend/CreditService/` | 5108 | credits 账户、预授权、结算、兑换码 | MySQL `qzwl_credit` |
+| ModelService | `backend/ModelService/` | 5109 | 本地 NLI 推理与模型资产就绪状态 | 无（仅本地资产） |
+| OCRService | `backend/OCRService/` | 可选 | 扫描件 OCR | — |
+
+前端：`frontend/`（Vite + React 19 + TypeScript strict）；桌面端 `desktop/`（Electron）；移动端 `mobile/`（Capacitor Android）。
+
+## 契约入口
+
+- **HTTP 与数据契约**：`docs/contract.md`
+  - §0 文档定位、§0.1 服务与负责人、§0.2 持久化基线
+  - §1 架构级调用约束、§2 公共 HTTP 契约（请求头、成功/失败信封、状态码）
+  - §3–§17 各服务接口目录、数据类型、错误码与已决策基线
+- **FSRS 调度契约与对拍**：`docs/parity-fsrs.md`（profile `fsrs-profile-v1`、迁移口径、40 组金样）
+- **测试报告**：`docs/test_report.md`（按 §编号延续，每轮写「实测 / 未测」）
+- **优化路线**：`docs/optimization-roadmap.md`
+- **待确认清单**：`docs/pending-questions.md`（歧义与解释性决策）
+- **本轮变更日志**：`docs/iteration-changelog.md`（按模块维度可追溯到方案章节）
+
+## 使用手册（Wiki）
+
+- 入口：`/wiki/`（构建产物由 `frontend/scripts/build-wiki.mjs` 生成，源在 `wiki/`）
+- `wiki/Home.md` 首页 · `wiki/快速开始.md` · `wiki/服务架构.md`
+- `wiki/藏书阁与资料解析.md` · `wiki/研习册与自动成题.md` · `wiki/识网与知识点.md`
+- `wiki/答题与智能复习.md` · `wiki/故事回响.md` · `wiki/项目包与同窗书架.md`
+- `wiki/账户与登录.md` · `wiki/Credits与兑换.md` · `wiki/个人设置.md` · `wiki/管理员观测台.md` · `wiki/常见问题.md`
+
+## 外部 Agent 接入
+
+- MCP（只读，经 Gateway）：`gateway/src/mcp/`，工具 `list_projects` / `list_points` / `due_review` / `get_question`。
+  **不提供写操作**：`record_review` 刻意未实现（见 `docs/pending-questions.md` P-11）。
+- Skill：`skills/galreview/SKILL.md`（教外部 Agent 如何驱动上述工具）。
+- 薄 CLI：`scripts/galreview-cli/`（`status` / `due` / `next`）。
+
+## 边界速记
+
+- **复习链路零模型调用**：调度、连续天数、日历、回跳都不进模型；只有出题、叙事与可选讲解进模型。
+- **无依据不成题**：题目必须绑定来源引用三要素（context id / 文件 / 页或幻灯片）与内容哈希。
+- **同一事实只由一个服务写入**：掌握度只归 KnowledgeService，题库只归 PracticeService，额度只归 CreditService。

@@ -123,7 +123,57 @@ internal static class Neo4jParameterMapper
                 : Timestamp(mastery.LastReviewedAt.Value),
             ["reason"] = mastery.Reason,
             ["version"] = mastery.Version,
-            ["expectedVersion"] = mastery.Version - 1
+            ["expectedVersion"] = mastery.Version - 1,
+            ["fsrsStability"] = mastery.FsrsStability,
+            ["fsrsDifficulty"] = mastery.FsrsDifficulty,
+            ["fsrsState"] = mastery.FsrsState,
+            ["migratedFromSm2"] = mastery.MigratedFromSm2,
+            ["scheduler"] = mastery.Scheduler
+        };
+
+    public static Dictionary<string, object?> ReviewSchedulerSettings(
+        ReviewSchedulerSettings settings) =>
+        new()
+        {
+            ["studyProjectId"] = Id(settings.StudyProjectId),
+            ["ownerUserId"] = Id(settings.OwnerUserId),
+            ["scheduler"] = settings.Scheduler,
+            ["desiredRetention"] = settings.DesiredRetention,
+            ["dailyNew"] = settings.DailyNew,
+            ["dailyReview"] = settings.DailyReview,
+            ["fastAnswerSeconds"] = settings.FastAnswerSeconds,
+            ["updatedAt"] = Timestamp(settings.UpdatedAt)
+        };
+
+    public static Dictionary<string, object?> ReviewLog(FsrsReviewLog log) =>
+        new()
+        {
+            ["reviewLogId"] = log.ReviewLogId,
+            ["userId"] = Id(log.UserId),
+            ["pointId"] = log.PointId == Guid.Empty ? null : Id(log.PointId),
+            ["graphId"] = log.GraphId == Guid.Empty ? null : Id(log.GraphId),
+            ["studyProjectId"] = log.StudyProjectId == Guid.Empty
+                ? null
+                : Id(log.StudyProjectId),
+            ["planId"] = log.PlanId == Guid.Empty ? null : Id(log.PlanId),
+            ["planPurpose"] = log.PlanPurpose,
+            ["rating"] = log.Rating,
+            ["stability"] = log.Stability,
+            ["difficulty"] = log.Difficulty,
+            ["state"] = log.StateName,
+            ["due"] = Timestamp(log.Due),
+            ["lastReview"] = log.LastReview is null
+                ? null
+                : Timestamp(log.LastReview.Value),
+            ["elapsedDays"] = log.ElapsedDays,
+            ["retrievability"] = log.Retrievability,
+            ["intervalDays"] = log.IntervalDays,
+            ["desiredRetention"] = log.DesiredRetention,
+            ["migrated"] = log.Migrated,
+            ["scheduledAdjust"] = log.ScheduledAdjust,
+            ["reason"] = log.Reason,
+            ["kind"] = log.Kind,
+            ["createdAt"] = Timestamp(log.CreatedAt ?? DateTimeOffset.UtcNow)
         };
 
     public static Dictionary<string, object?> ReviewPlan(
@@ -142,6 +192,9 @@ internal static class Neo4jParameterMapper
                 .ToArray(),
             ["estimatedCoverage"] = plan.EstimatedCoverage,
             ["algorithmVersion"] = plan.AlgorithmVersion,
+            ["scheduler"] = plan.Scheduler,
+            ["desiredRetention"] = plan.DesiredRetention,
+            ["sort"] = plan.Sort,
             ["createdAt"] = Timestamp(plan.CreatedAt),
             ["expiresAt"] = Timestamp(plan.ExpiresAt)
         };
@@ -168,7 +221,11 @@ internal static class Neo4jParameterMapper
             ["coversPointIds"] = node.CoversPointIds.Select(Id).ToArray(),
             ["supportsPointIds"] = node.SupportsPointIds.Select(Id).ToArray(),
             ["reason"] = node.Reason,
-            ["ordinal"] = ordinal
+            ["ordinal"] = ordinal,
+            ["previewAgain"] = node.PreviewIntervals?.Again,
+            ["previewHard"] = node.PreviewIntervals?.Hard,
+            ["previewGood"] = node.PreviewIntervals?.Good,
+            ["previewEasy"] = node.PreviewIntervals?.Easy
         };
 
     public static Dictionary<string, object?> PlanEdge(

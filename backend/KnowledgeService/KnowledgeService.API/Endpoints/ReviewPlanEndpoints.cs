@@ -60,7 +60,8 @@ internal static class ReviewPlanEndpoints
                         new LearningPlanOptions(
                             request.ChapterIds,
                             request.MaxPoints ?? 20,
-                            request.MaximumDependencyDepth ?? 5)),
+                            request.MaximumDependencyDepth ?? 5,
+                            request.Sort ?? "due")),
                     cancellationToken);
                 return ApiResults.Success(
                     context,

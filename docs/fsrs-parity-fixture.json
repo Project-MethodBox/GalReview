@@ -1,0 +1,2161 @@
+{
+  "profile": "fsrs-profile-v1",
+  "generatedBy": "scripts/fsrs-reference/fsrs_reference.py",
+  "epoch": "2026-01-05T08:00:00Z",
+  "desiredRetention": 0.9,
+  "weights": [
+    0.40255,
+    1.18385,
+    3.173,
+    15.69105,
+    7.1949,
+    0.5345,
+    1.4604,
+    0.0046,
+    1.54575,
+    0.1192,
+    1.01925,
+    1.9395,
+    0.11,
+    0.29605,
+    2.2698,
+    0.2315,
+    2.9898,
+    0.51655,
+    0.6621
+  ],
+  "cases": [
+    {
+      "card": "new-card",
+      "rating": "Again",
+      "initial": {
+        "stability": 0.0,
+        "difficulty": 0.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": null,
+        "reps": 0,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 0.40255,
+          "difficulty": 7.1949,
+          "state": "Relearning",
+          "elapsedDays": 0.0,
+          "retrievability": 0.0,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.143268,
+          "difficulty": 8.105248,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.997983,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.1,
+          "difficulty": 8.720158,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.994363,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "new-card",
+      "rating": "Hard",
+      "initial": {
+        "stability": 0.0,
+        "difficulty": 0.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": null,
+        "reps": 0,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 1.18385,
+          "difficulty": 6.488305,
+          "state": "Learning",
+          "elapsedDays": 0.0,
+          "retrievability": 0.0,
+          "intervalDays": 1.0,
+          "due": "2026-01-06T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-06T08:00:00Z",
+          "rating": 2,
+          "stability": 1.643289,
+          "difficulty": 7.040502,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.913579,
+          "intervalDays": 1.643289,
+          "due": "2026-01-07T23:26:20.171957Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-07T23:26:20.171957Z",
+          "rating": 2,
+          "stability": 2.274845,
+          "difficulty": 7.500967,
+          "state": "Review",
+          "elapsedDays": 1.643289,
+          "retrievability": 0.9,
+          "intervalDays": 2.274845,
+          "due": "2026-01-10T06:02:06.802512Z"
+        }
+      ]
+    },
+    {
+      "card": "new-card",
+      "rating": "Good",
+      "initial": {
+        "stability": 0.0,
+        "difficulty": 0.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": null,
+        "reps": 0,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 3.173,
+          "difficulty": 5.282434,
+          "state": "Learning",
+          "elapsedDays": 0.0,
+          "retrievability": 0.0,
+          "intervalDays": 1.0,
+          "due": "2026-01-06T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-06T08:00:00Z",
+          "rating": 3,
+          "stability": 5.873606,
+          "difficulty": 5.272968,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.964968,
+          "intervalDays": 5.873606,
+          "due": "2026-01-12T04:57:59.539897Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-12T04:57:59.539897Z",
+          "rating": 3,
+          "stability": 19.607922,
+          "difficulty": 5.263545,
+          "state": "Review",
+          "elapsedDays": 5.873606,
+          "retrievability": 0.9,
+          "intervalDays": 19.607922,
+          "due": "2026-01-31T19:33:24.041696Z"
+        }
+      ]
+    },
+    {
+      "card": "new-card",
+      "rating": "Easy",
+      "initial": {
+        "stability": 0.0,
+        "difficulty": 0.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": null,
+        "reps": 0,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 15.69105,
+          "difficulty": 3.224502,
+          "state": "Learning",
+          "elapsedDays": 0.0,
+          "retrievability": 0.0,
+          "intervalDays": 4.0,
+          "due": "2026-01-09T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-09T08:00:00Z",
+          "rating": 4,
+          "stability": 57.312328,
+          "difficulty": 2.130121,
+          "state": "Review",
+          "elapsedDays": 4.0,
+          "retrievability": 0.971379,
+          "intervalDays": 57.312328,
+          "due": "2026-03-07T15:29:45.131970Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-03-07T15:29:45.131970Z",
+          "rating": 4,
+          "stability": 589.689152,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 57.312328,
+          "retrievability": 0.9,
+          "intervalDays": 589.689152,
+          "due": "2027-10-18T08:02:07.833957Z"
+        }
+      ]
+    },
+    {
+      "card": "day1-good",
+      "rating": "Again",
+      "initial": {
+        "stability": 1.0,
+        "difficulty": 3.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-04T08:00:00Z",
+        "reps": 1,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 0.461794,
+          "difficulty": 5.262316,
+          "state": "Relearning",
+          "elapsedDays": 1.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.164354,
+          "difficulty": 6.799852,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.998241,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.1,
+          "difficulty": 7.838407,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.995081,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "day1-good",
+      "rating": "Hard",
+      "initial": {
+        "stability": 1.0,
+        "difficulty": 3.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-04T08:00:00Z",
+        "reps": 1,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 1.800413,
+          "difficulty": 4.131674,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.9,
+          "intervalDays": 1.800413,
+          "due": "2026-01-07T03:12:35.660800Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-07T03:12:35.660800Z",
+          "rating": 2,
+          "stability": 2.959343,
+          "difficulty": 5.075355,
+          "state": "Review",
+          "elapsedDays": 1.800413,
+          "retrievability": 0.9,
+          "intervalDays": 2.959343,
+          "due": "2026-01-10T02:14:02.871012Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-10T02:14:02.871012Z",
+          "rating": 2,
+          "stability": 4.516251,
+          "difficulty": 5.862271,
+          "state": "Review",
+          "elapsedDays": 2.959343,
+          "retrievability": 0.9,
+          "intervalDays": 4.516251,
+          "due": "2026-01-14T14:37:26.985360Z"
+        }
+      ]
+    },
+    {
+      "card": "day1-good",
+      "rating": "Good",
+      "initial": {
+        "stability": 1.0,
+        "difficulty": 3.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-04T08:00:00Z",
+        "reps": 1,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 5.02667,
+          "difficulty": 3.001033,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.9,
+          "intervalDays": 5.02667,
+          "due": "2026-01-10T08:38:24.290877Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-10T08:38:24.290877Z",
+          "rating": 3,
+          "stability": 21.721346,
+          "difficulty": 3.002061,
+          "state": "Review",
+          "elapsedDays": 5.02667,
+          "retrievability": 0.9,
+          "intervalDays": 21.721346,
+          "due": "2026-02-01T01:57:08.551935Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-02-01T01:57:08.551935Z",
+          "rating": 3,
+          "stability": 82.306259,
+          "difficulty": 3.003084,
+          "state": "Review",
+          "elapsedDays": 21.721346,
+          "retrievability": 0.9,
+          "intervalDays": 82.306259,
+          "due": "2026-04-24T09:18:09.311241Z"
+        }
+      ]
+    },
+    {
+      "card": "day1-good",
+      "rating": "Easy",
+      "initial": {
+        "stability": 1.0,
+        "difficulty": 3.0,
+        "state": "Learning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-04T08:00:00Z",
+        "reps": 1,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 14.740623,
+          "difficulty": 1.870391,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.9,
+          "intervalDays": 14.740623,
+          "due": "2026-01-20T01:46:29.859894Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-20T01:46:29.859894Z",
+          "rating": 4,
+          "stability": 175.724737,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 14.740623,
+          "retrievability": 0.9,
+          "intervalDays": 175.724737,
+          "due": "2026-07-14T19:10:07.115619Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-07-14T19:10:07.115619Z",
+          "rating": 4,
+          "stability": 1603.970942,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 175.724737,
+          "retrievability": 0.9,
+          "intervalDays": 1603.970942,
+          "due": "2030-12-04T18:28:16.489263Z"
+        }
+      ]
+    },
+    {
+      "card": "day6-good",
+      "rating": "Again",
+      "initial": {
+        "stability": 6.0,
+        "difficulty": 3.0,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-30T08:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 1.579461,
+          "difficulty": 5.262316,
+          "state": "Relearning",
+          "elapsedDays": 6.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.562133,
+          "difficulty": 6.799852,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999485,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.200064,
+          "difficulty": 7.838407,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.998554,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "day6-good",
+      "rating": "Hard",
+      "initial": {
+        "stability": 6.0,
+        "difficulty": 3.0,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-30T08:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 9.878909,
+          "difficulty": 4.131674,
+          "state": "Review",
+          "elapsedDays": 6.0,
+          "retrievability": 0.9,
+          "intervalDays": 9.878909,
+          "due": "2026-01-15T05:05:37.755540Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-15T05:05:37.755540Z",
+          "rating": 2,
+          "stability": 15.070078,
+          "difficulty": 5.075355,
+          "state": "Review",
+          "elapsedDays": 9.878909,
+          "retrievability": 0.9,
+          "intervalDays": 15.070078,
+          "due": "2026-01-30T06:46:32.494341Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-30T06:46:32.494341Z",
+          "rating": 2,
+          "stability": 21.600157,
+          "difficulty": 5.862271,
+          "state": "Review",
+          "elapsedDays": 15.070078,
+          "retrievability": 0.9,
+          "intervalDays": 21.600157,
+          "due": "2026-02-20T21:10:46.099404Z"
+        }
+      ]
+    },
+    {
+      "card": "day6-good",
+      "rating": "Good",
+      "initial": {
+        "stability": 6.0,
+        "difficulty": 3.0,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-30T08:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 25.513792,
+          "difficulty": 3.001033,
+          "state": "Review",
+          "elapsedDays": 6.0,
+          "retrievability": 0.9,
+          "intervalDays": 25.513792,
+          "due": "2026-01-30T20:19:51.599808Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-30T20:19:51.599808Z",
+          "rating": 3,
+          "stability": 95.333439,
+          "difficulty": 3.002061,
+          "state": "Review",
+          "elapsedDays": 25.513792,
+          "retrievability": 0.9,
+          "intervalDays": 95.333439,
+          "due": "2026-05-06T04:20:00.741830Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-05-06T04:20:00.741830Z",
+          "rating": 3,
+          "stability": 318.25593,
+          "difficulty": 3.003084,
+          "state": "Review",
+          "elapsedDays": 95.333439,
+          "retrievability": 0.9,
+          "intervalDays": 318.25593,
+          "due": "2027-03-20T10:28:33.095785Z"
+        }
+      ]
+    },
+    {
+      "card": "day6-good",
+      "rating": "Easy",
+      "initial": {
+        "stability": 6.0,
+        "difficulty": 3.0,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-30T08:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 72.588933,
+          "difficulty": 1.870391,
+          "state": "Review",
+          "elapsedDays": 6.0,
+          "retrievability": 0.9,
+          "intervalDays": 72.588933,
+          "due": "2026-03-18T22:08:03.830193Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-03-18T22:08:03.830193Z",
+          "rating": 4,
+          "stability": 728.14361,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 72.588933,
+          "retrievability": 0.9,
+          "intervalDays": 728.14361,
+          "due": "2028-03-16T01:34:51.713879Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2028-03-16T01:34:51.713879Z",
+          "rating": 4,
+          "stability": 5723.828424,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 728.14361,
+          "retrievability": 0.9,
+          "intervalDays": 5723.828424,
+          "due": "2043-11-16T21:27:47.562652Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-30d",
+      "rating": "Again",
+      "initial": {
+        "stability": 30.0,
+        "difficulty": 4.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-06T08:00:00Z",
+        "reps": 6,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 3.507734,
+          "difficulty": 6.270855,
+          "state": "Relearning",
+          "elapsedDays": 30.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 1.248409,
+          "difficulty": 7.481087,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999768,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.444311,
+          "difficulty": 8.298558,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999348,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-30d",
+      "rating": "Hard",
+      "initial": {
+        "stability": 30.0,
+        "difficulty": 4.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-06T08:00:00Z",
+        "reps": 6,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 43.093479,
+          "difficulty": 5.382494,
+          "state": "Review",
+          "elapsedDays": 30.0,
+          "retrievability": 0.9,
+          "intervalDays": 43.093479,
+          "due": "2026-02-17T10:14:36.598719Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-02-17T10:14:36.598719Z",
+          "rating": 2,
+          "stability": 58.747146,
+          "difficulty": 6.118388,
+          "state": "Review",
+          "elapsedDays": 43.093479,
+          "retrievability": 0.9,
+          "intervalDays": 58.747146,
+          "due": "2026-04-17T04:10:29.996275Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-04-17T04:10:29.996275Z",
+          "rating": 2,
+          "stability": 76.727884,
+          "difficulty": 6.732035,
+          "state": "Review",
+          "elapsedDays": 58.747146,
+          "retrievability": 0.9,
+          "intervalDays": 76.727884,
+          "due": "2026-07-02T21:38:39.174194Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-30d",
+      "rating": "Good",
+      "initial": {
+        "stability": 30.0,
+        "difficulty": 4.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-06T08:00:00Z",
+        "reps": 6,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 95.503684,
+          "difficulty": 4.494133,
+          "state": "Review",
+          "elapsedDays": 30.0,
+          "retrievability": 0.9,
+          "intervalDays": 95.503684,
+          "due": "2026-04-10T20:05:18.261298Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-04-10T20:05:18.261298Z",
+          "rating": 3,
+          "stability": 277.309903,
+          "difficulty": 4.488292,
+          "state": "Review",
+          "elapsedDays": 95.503684,
+          "retrievability": 0.9,
+          "intervalDays": 277.309903,
+          "due": "2027-01-13T03:31:33.893922Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2027-01-13T03:31:33.893922Z",
+          "rating": 3,
+          "stability": 742.637135,
+          "difficulty": 4.482479,
+          "state": "Review",
+          "elapsedDays": 277.309903,
+          "retrievability": 0.9,
+          "intervalDays": 742.637135,
+          "due": "2029-01-24T18:49:02.361899Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-30d",
+      "rating": "Easy",
+      "initial": {
+        "stability": 30.0,
+        "difficulty": 4.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-06T08:00:00Z",
+        "reps": 6,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 252.584816,
+          "difficulty": 3.605771,
+          "state": "Review",
+          "elapsedDays": 30.0,
+          "retrievability": 0.9,
+          "intervalDays": 252.584816,
+          "due": "2026-09-14T22:02:08.074090Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-09-14T22:02:08.074090Z",
+          "rating": 4,
+          "stability": 1909.725055,
+          "difficulty": 2.57122,
+          "state": "Review",
+          "elapsedDays": 252.584816,
+          "retrievability": 0.9,
+          "intervalDays": 1909.725055,
+          "due": "2031-12-07T15:26:12.852125Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2031-12-07T15:26:12.852125Z",
+          "rating": 4,
+          "stability": 13152.266159,
+          "difficulty": 1.374327,
+          "state": "Review",
+          "elapsedDays": 1909.725055,
+          "retrievability": 0.9,
+          "intervalDays": 13152.266159,
+          "due": "2067-12-10T21:49:28.991222Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-120d",
+      "rating": "Again",
+      "initial": {
+        "stability": 120.0,
+        "difficulty": 6.2,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-09-07T08:00:00Z",
+        "reps": 12,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 6.123139,
+          "difficulty": 7.413867,
+          "state": "Relearning",
+          "elapsedDays": 120.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 2.179237,
+          "difficulty": 8.253153,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999867,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.775595,
+          "difficulty": 8.820063,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999626,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-120d",
+      "rating": "Hard",
+      "initial": {
+        "stability": 120.0,
+        "difficulty": 6.2,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-09-07T08:00:00Z",
+        "reps": 12,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 153.19296,
+          "difficulty": 6.80009,
+          "state": "Review",
+          "elapsedDays": 120.0,
+          "retrievability": 0.9,
+          "intervalDays": 153.19296,
+          "due": "2026-06-07T12:37:51.739591Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-06-07T12:37:51.739591Z",
+          "rating": 2,
+          "stability": 189.447751,
+          "difficulty": 7.300492,
+          "state": "Review",
+          "elapsedDays": 153.19296,
+          "retrievability": 0.9,
+          "intervalDays": 189.447751,
+          "due": "2026-12-13T23:22:37.416969Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-12-13T23:22:37.416969Z",
+          "rating": 2,
+          "stability": 228.231084,
+          "difficulty": 7.717768,
+          "state": "Review",
+          "elapsedDays": 189.447751,
+          "retrievability": 0.9,
+          "intervalDays": 228.231084,
+          "due": "2027-07-30T04:55:23.072599Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-120d",
+      "rating": "Good",
+      "initial": {
+        "stability": 120.0,
+        "difficulty": 6.2,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-09-07T08:00:00Z",
+        "reps": 12,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 284.336047,
+          "difficulty": 6.186313,
+          "state": "Review",
+          "elapsedDays": 120.0,
+          "retrievability": 0.9,
+          "intervalDays": 284.336047,
+          "due": "2026-10-16T16:03:54.502890Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-10-16T16:03:54.502890Z",
+          "rating": 3,
+          "stability": 636.668473,
+          "difficulty": 6.172688,
+          "state": "Review",
+          "elapsedDays": 284.336047,
+          "retrievability": 0.9,
+          "intervalDays": 636.668473,
+          "due": "2028-07-14T08:06:30.595476Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2028-07-14T08:06:30.595476Z",
+          "rating": 3,
+          "stability": 1355.327211,
+          "difficulty": 6.159127,
+          "state": "Review",
+          "elapsedDays": 636.668473,
+          "retrievability": 0.9,
+          "intervalDays": 1355.327211,
+          "due": "2032-03-30T15:57:41.642016Z"
+        }
+      ]
+    },
+    {
+      "card": "stable-120d",
+      "rating": "Easy",
+      "initial": {
+        "stability": 120.0,
+        "difficulty": 6.2,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-09-07T08:00:00Z",
+        "reps": 12,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 673.979978,
+          "difficulty": 5.572536,
+          "state": "Review",
+          "elapsedDays": 120.0,
+          "retrievability": 0.9,
+          "intervalDays": 673.979978,
+          "due": "2027-11-10T07:31:10.091505Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2027-11-10T07:31:10.091505Z",
+          "rating": 4,
+          "stability": 3545.692692,
+          "difficulty": 4.84661,
+          "state": "Review",
+          "elapsedDays": 673.979978,
+          "retrievability": 0.9,
+          "intervalDays": 3545.692692,
+          "due": "2037-07-26T00:08:38.719920Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2037-07-26T00:08:38.719920Z",
+          "rating": 4,
+          "stability": 17632.374892,
+          "difficulty": 4.006771,
+          "state": "Review",
+          "elapsedDays": 3545.692692,
+          "retrievability": 0.9,
+          "intervalDays": 17632.374892,
+          "due": "2085-11-03T09:08:29.405825Z"
+        }
+      ]
+    },
+    {
+      "card": "lapsed",
+      "rating": "Again",
+      "initial": {
+        "stability": 20.0,
+        "difficulty": 7.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-21T08:00:00Z",
+        "reps": 8,
+        "lapses": 3
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 3.468249,
+          "difficulty": 8.287934,
+          "state": "Relearning",
+          "elapsedDays": 45.0,
+          "retrievability": 0.80904,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 1.234356,
+          "difficulty": 8.843556,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999765,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.43931,
+          "difficulty": 9.218861,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999341,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "lapsed",
+      "rating": "Hard",
+      "initial": {
+        "stability": 20.0,
+        "difficulty": 7.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-21T08:00:00Z",
+        "reps": 8,
+        "lapses": 3
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 30.17563,
+          "difficulty": 7.884133,
+          "state": "Review",
+          "elapsedDays": 45.0,
+          "retrievability": 0.80904,
+          "intervalDays": 30.17563,
+          "due": "2026-02-04T12:12:54.392291Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-02-04T12:12:54.392291Z",
+          "rating": 2,
+          "stability": 36.725173,
+          "difficulty": 8.204454,
+          "state": "Review",
+          "elapsedDays": 30.17563,
+          "retrievability": 0.9,
+          "intervalDays": 36.725173,
+          "due": "2026-03-13T05:37:09.325342Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-03-13T05:37:09.325342Z",
+          "rating": 2,
+          "stability": 43.76781,
+          "difficulty": 8.471563,
+          "state": "Review",
+          "elapsedDays": 36.725173,
+          "retrievability": 0.9,
+          "intervalDays": 43.76781,
+          "due": "2026-04-26T00:02:48.128548Z"
+        }
+      ]
+    },
+    {
+      "card": "lapsed",
+      "rating": "Good",
+      "initial": {
+        "stability": 20.0,
+        "difficulty": 7.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-21T08:00:00Z",
+        "reps": 8,
+        "lapses": 3
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 69.651576,
+          "difficulty": 7.480333,
+          "state": "Review",
+          "elapsedDays": 45.0,
+          "retrievability": 0.80904,
+          "intervalDays": 69.651576,
+          "due": "2026-03-15T23:38:16.142626Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-03-15T23:38:16.142626Z",
+          "rating": 3,
+          "stability": 144.481657,
+          "difficulty": 7.460756,
+          "state": "Review",
+          "elapsedDays": 69.651576,
+          "retrievability": 0.9,
+          "intervalDays": 144.481657,
+          "due": "2026-08-07T11:11:51.316474Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-08-07T11:11:51.316474Z",
+          "rating": 3,
+          "stability": 287.558816,
+          "difficulty": 7.441269,
+          "state": "Review",
+          "elapsedDays": 144.481657,
+          "retrievability": 0.9,
+          "intervalDays": 287.558816,
+          "due": "2027-05-22T00:36:33.019498Z"
+        }
+      ]
+    },
+    {
+      "card": "lapsed",
+      "rating": "Easy",
+      "initial": {
+        "stability": 20.0,
+        "difficulty": 7.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-21T08:00:00Z",
+        "reps": 8,
+        "lapses": 3
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 185.479296,
+          "difficulty": 7.076532,
+          "state": "Review",
+          "elapsedDays": 45.0,
+          "retrievability": 0.80904,
+          "intervalDays": 185.479296,
+          "due": "2026-07-09T19:30:11.146921Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-07-09T19:30:11.146921Z",
+          "rating": 4,
+          "stability": 846.539236,
+          "difficulty": 6.586614,
+          "state": "Review",
+          "elapsedDays": 185.479296,
+          "retrievability": 0.9,
+          "intervalDays": 846.539236,
+          "due": "2028-11-02T08:26:41.160742Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2028-11-02T08:26:41.160742Z",
+          "rating": 4,
+          "stability": 3687.538594,
+          "difficulty": 6.019817,
+          "state": "Review",
+          "elapsedDays": 846.539236,
+          "retrievability": 0.9,
+          "intervalDays": 3687.538594,
+          "due": "2038-12-07T21:22:15.686009Z"
+        }
+      ]
+    },
+    {
+      "card": "relearning",
+      "rating": "Again",
+      "initial": {
+        "stability": 0.5,
+        "difficulty": 8.0,
+        "state": "Relearning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-05T03:12:00Z",
+        "reps": 3,
+        "lapses": 2
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 0.177951,
+          "difficulty": 8.649067,
+          "state": "Relearning",
+          "elapsedDays": 0.2,
+          "retrievability": 0.956149,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.1,
+          "difficulty": 9.08749,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.995454,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.1,
+          "difficulty": 9.38363,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.991953,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "relearning",
+      "rating": "Hard",
+      "initial": {
+        "stability": 0.5,
+        "difficulty": 8.0,
+        "state": "Relearning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-05T03:12:00Z",
+        "reps": 3,
+        "lapses": 2
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 0.298288,
+          "difficulty": 8.324533,
+          "state": "Relearning",
+          "elapsedDays": 0.2,
+          "retrievability": 0.956149,
+          "intervalDays": 1.0,
+          "due": "2026-01-06T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-06T08:00:00Z",
+          "rating": 2,
+          "stability": 0.564175,
+          "difficulty": 8.571695,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.748192,
+          "intervalDays": 1.0,
+          "due": "2026-01-07T08:00:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-07T08:00:00Z",
+          "rating": 2,
+          "stability": 0.821634,
+          "difficulty": 8.777798,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.840434,
+          "intervalDays": 1.0,
+          "due": "2026-01-08T08:00:00Z"
+        }
+      ]
+    },
+    {
+      "card": "relearning",
+      "rating": "Good",
+      "initial": {
+        "stability": 0.5,
+        "difficulty": 8.0,
+        "state": "Relearning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-05T03:12:00Z",
+        "reps": 3,
+        "lapses": 2
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 0.5,
+          "difficulty": 8.0,
+          "state": "Relearning",
+          "elapsedDays": 0.2,
+          "retrievability": 0.956149,
+          "intervalDays": 1.0,
+          "due": "2026-01-06T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-06T08:00:00Z",
+          "rating": 3,
+          "stability": 2.00315,
+          "difficulty": 7.978033,
+          "state": "Review",
+          "elapsedDays": 1.0,
+          "retrievability": 0.825029,
+          "intervalDays": 2.00315,
+          "due": "2026-01-08T08:04:32.130889Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-08T08:04:32.130889Z",
+          "rating": 3,
+          "stability": 4.828564,
+          "difficulty": 7.956166,
+          "state": "Review",
+          "elapsedDays": 2.00315,
+          "retrievability": 0.9,
+          "intervalDays": 4.828564,
+          "due": "2026-01-13T03:57:40.080721Z"
+        }
+      ]
+    },
+    {
+      "card": "relearning",
+      "rating": "Easy",
+      "initial": {
+        "stability": 0.5,
+        "difficulty": 8.0,
+        "state": "Relearning",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2026-01-05T03:12:00Z",
+        "reps": 3,
+        "lapses": 2
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 0.838117,
+          "difficulty": 7.675467,
+          "state": "Relearning",
+          "elapsedDays": 0.2,
+          "retrievability": 0.956149,
+          "intervalDays": 4.0,
+          "due": "2026-01-09T08:00:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-09T08:00:00Z",
+          "rating": 4,
+          "stability": 17.631023,
+          "difficulty": 7.279533,
+          "state": "Review",
+          "elapsedDays": 4.0,
+          "retrievability": 0.686884,
+          "intervalDays": 17.631023,
+          "due": "2026-01-26T23:08:40.389016Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-26T23:08:40.389016Z",
+          "rating": 4,
+          "stability": 96.389821,
+          "difficulty": 6.821469,
+          "state": "Review",
+          "elapsedDays": 17.631023,
+          "retrievability": 0.9,
+          "intervalDays": 96.389821,
+          "due": "2026-05-03T08:30:00.880231Z"
+        }
+      ]
+    },
+    {
+      "card": "easy-card",
+      "rating": "Again",
+      "initial": {
+        "stability": 60.0,
+        "difficulty": 2.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-06T08:00:00Z",
+        "reps": 9,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 4.854471,
+          "difficulty": 4.926136,
+          "state": "Relearning",
+          "elapsedDays": 60.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 1.727716,
+          "difficulty": 6.572774,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999832,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.614897,
+          "difficulty": 7.685023,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999529,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "easy-card",
+      "rating": "Hard",
+      "initial": {
+        "stability": 60.0,
+        "difficulty": 2.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-06T08:00:00Z",
+        "reps": 9,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 91.268289,
+          "difficulty": 3.714735,
+          "state": "Review",
+          "elapsedDays": 60.0,
+          "retrievability": 0.9,
+          "intervalDays": 91.268289,
+          "due": "2026-04-06T14:26:20.195742Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-04-06T14:26:20.195742Z",
+          "rating": 2,
+          "stability": 130.221325,
+          "difficulty": 4.727677,
+          "state": "Review",
+          "elapsedDays": 91.268289,
+          "retrievability": 0.9,
+          "intervalDays": 130.221325,
+          "due": "2026-08-14T19:45:02.660819Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-08-14T19:45:02.660819Z",
+          "rating": 2,
+          "stability": 176.319848,
+          "difficulty": 5.572349,
+          "state": "Review",
+          "elapsedDays": 130.221325,
+          "retrievability": 0.9,
+          "intervalDays": 176.319848,
+          "due": "2027-02-07T03:25:37.508096Z"
+        }
+      ]
+    },
+    {
+      "card": "easy-card",
+      "rating": "Good",
+      "initial": {
+        "stability": 60.0,
+        "difficulty": 2.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-06T08:00:00Z",
+        "reps": 9,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 217.527491,
+          "difficulty": 2.503333,
+          "state": "Review",
+          "elapsedDays": 60.0,
+          "retrievability": 0.9,
+          "intervalDays": 217.527491,
+          "due": "2026-08-10T20:39:35.218689Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-08-10T20:39:35.218689Z",
+          "rating": 3,
+          "stability": 707.163785,
+          "difficulty": 2.50665,
+          "state": "Review",
+          "elapsedDays": 217.527491,
+          "retrievability": 0.9,
+          "intervalDays": 707.163785,
+          "due": "2028-07-18T00:35:26.259770Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2028-07-18T00:35:26.259770Z",
+          "rating": 3,
+          "stability": 2089.709446,
+          "difficulty": 2.509952,
+          "state": "Review",
+          "elapsedDays": 707.163785,
+          "retrievability": 0.9,
+          "intervalDays": 2089.709446,
+          "due": "2034-04-07T17:37:02.364203Z"
+        }
+      ]
+    },
+    {
+      "card": "easy-card",
+      "rating": "Easy",
+      "initial": {
+        "stability": 60.0,
+        "difficulty": 2.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-11-06T08:00:00Z",
+        "reps": 9,
+        "lapses": 0
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 598.124468,
+          "difficulty": 1.291931,
+          "state": "Review",
+          "elapsedDays": 60.0,
+          "retrievability": 0.9,
+          "intervalDays": 598.124468,
+          "due": "2027-08-26T10:59:14.002258Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2027-08-26T10:59:14.002258Z",
+          "rating": 4,
+          "stability": 4799.120514,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 598.124468,
+          "retrievability": 0.9,
+          "intervalDays": 4799.120514,
+          "due": "2040-10-15T13:52:46.421987Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2040-10-15T13:52:46.421987Z",
+          "rating": 4,
+          "stability": 31097.043294,
+          "difficulty": 1.0,
+          "state": "Review",
+          "elapsedDays": 4799.120514,
+          "retrievability": 0.9,
+          "intervalDays": 31097.043294,
+          "due": "2125-12-06T14:55:07.031639Z"
+        }
+      ]
+    },
+    {
+      "card": "high-difficulty",
+      "rating": "Again",
+      "initial": {
+        "stability": 15.0,
+        "difficulty": 9.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-21T08:00:00Z",
+        "reps": 5,
+        "lapses": 4
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 2.413618,
+          "difficulty": 9.632653,
+          "state": "Relearning",
+          "elapsedDays": 15.0,
+          "retrievability": 0.9,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.859011,
+          "difficulty": 9.751869,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999663,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.305724,
+          "difficulty": 9.832396,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999053,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "high-difficulty",
+      "rating": "Hard",
+      "initial": {
+        "stability": 15.0,
+        "difficulty": 9.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-21T08:00:00Z",
+        "reps": 5,
+        "lapses": 4
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 16.833011,
+          "difficulty": 9.551893,
+          "state": "Review",
+          "elapsedDays": 15.0,
+          "retrievability": 0.9,
+          "intervalDays": 16.833011,
+          "due": "2026-01-22T03:59:32.125416Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-22T03:59:32.125416Z",
+          "rating": 2,
+          "stability": 18.801312,
+          "difficulty": 9.595165,
+          "state": "Review",
+          "elapsedDays": 16.833011,
+          "retrievability": 0.9,
+          "intervalDays": 18.801312,
+          "due": "2026-02-09T23:13:25.524683Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-02-09T23:13:25.524683Z",
+          "rating": 2,
+          "stability": 20.915251,
+          "difficulty": 9.631249,
+          "state": "Review",
+          "elapsedDays": 18.801312,
+          "retrievability": 0.9,
+          "intervalDays": 20.915251,
+          "due": "2026-03-02T21:11:23.253903Z"
+        }
+      ]
+    },
+    {
+      "card": "high-difficulty",
+      "rating": "Good",
+      "initial": {
+        "stability": 15.0,
+        "difficulty": 9.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-21T08:00:00Z",
+        "reps": 5,
+        "lapses": 4
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 23.359554,
+          "difficulty": 9.471133,
+          "state": "Review",
+          "elapsedDays": 15.0,
+          "retrievability": 0.9,
+          "intervalDays": 23.359554,
+          "due": "2026-01-28T16:37:45.440593Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-28T16:37:45.440593Z",
+          "rating": 3,
+          "stability": 35.940466,
+          "difficulty": 9.442398,
+          "state": "Review",
+          "elapsedDays": 23.359554,
+          "retrievability": 0.9,
+          "intervalDays": 35.940466,
+          "due": "2026-03-05T15:12:01.688591Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-03-05T15:12:01.688591Z",
+          "rating": 3,
+          "stability": 54.665789,
+          "difficulty": 9.413796,
+          "state": "Review",
+          "elapsedDays": 35.940466,
+          "retrievability": 0.9,
+          "intervalDays": 54.665789,
+          "due": "2026-04-29T07:10:45.851778Z"
+        }
+      ]
+    },
+    {
+      "card": "high-difficulty",
+      "rating": "Easy",
+      "initial": {
+        "stability": 15.0,
+        "difficulty": 9.5,
+        "state": "Review",
+        "due": "2026-01-05T08:00:00Z",
+        "lastReview": "2025-12-21T08:00:00Z",
+        "reps": 5,
+        "lapses": 4
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 41.313632,
+          "difficulty": 9.390373,
+          "state": "Review",
+          "elapsedDays": 15.0,
+          "retrievability": 0.9,
+          "intervalDays": 41.313632,
+          "due": "2026-02-15T15:31:37.821358Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-02-15T15:31:37.821358Z",
+          "rating": 4,
+          "stability": 110.604099,
+          "difficulty": 9.263542,
+          "state": "Review",
+          "elapsedDays": 41.313632,
+          "retrievability": 0.9,
+          "intervalDays": 110.604099,
+          "due": "2026-06-06T06:01:31.971670Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-06-06T06:01:31.971670Z",
+          "rating": 4,
+          "stability": 289.500699,
+          "difficulty": 9.11681,
+          "state": "Review",
+          "elapsedDays": 110.604099,
+          "retrievability": 0.9,
+          "intervalDays": 289.500699,
+          "due": "2027-03-22T18:02:32.343245Z"
+        }
+      ]
+    },
+    {
+      "card": "overdue",
+      "rating": "Again",
+      "initial": {
+        "stability": 10.0,
+        "difficulty": 5.0,
+        "state": "Review",
+        "due": "2025-12-29T08:00:00Z",
+        "lastReview": "2025-12-12T08:00:00Z",
+        "reps": 7,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 1,
+          "stability": 2.565588,
+          "difficulty": 6.607035,
+          "state": "Relearning",
+          "elapsedDays": 24.0,
+          "retrievability": 0.799882,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:10:00Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-05T08:10:00Z",
+          "rating": 1,
+          "stability": 0.913098,
+          "difficulty": 7.708165,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999683,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:20:00Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-01-05T08:20:00Z",
+          "rating": 1,
+          "stability": 0.324973,
+          "difficulty": 8.451942,
+          "state": "Relearning",
+          "elapsedDays": 0.006944,
+          "retrievability": 0.999109,
+          "intervalDays": 0.006944,
+          "due": "2026-01-05T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "card": "overdue",
+      "rating": "Hard",
+      "initial": {
+        "stability": 10.0,
+        "difficulty": 5.0,
+        "state": "Review",
+        "due": "2025-12-29T08:00:00Z",
+        "lastReview": "2025-12-12T08:00:00Z",
+        "reps": 7,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 2,
+          "stability": 19.712355,
+          "difficulty": 5.799434,
+          "state": "Review",
+          "elapsedDays": 24.0,
+          "retrievability": 0.799882,
+          "intervalDays": 19.712355,
+          "due": "2026-01-25T01:05:47.444025Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-01-25T01:05:47.444025Z",
+          "rating": 2,
+          "stability": 27.01271,
+          "difficulty": 6.466066,
+          "state": "Review",
+          "elapsedDays": 19.712355,
+          "retrievability": 0.9,
+          "intervalDays": 27.01271,
+          "due": "2026-02-21T01:24:05.616315Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-02-21T01:24:05.616315Z",
+          "rating": 2,
+          "stability": 35.466626,
+          "difficulty": 7.021956,
+          "state": "Review",
+          "elapsedDays": 27.01271,
+          "retrievability": 0.9,
+          "intervalDays": 35.466626,
+          "due": "2026-03-28T12:36:02.072521Z"
+        }
+      ]
+    },
+    {
+      "card": "overdue",
+      "rating": "Good",
+      "initial": {
+        "stability": 10.0,
+        "difficulty": 5.0,
+        "state": "Review",
+        "due": "2025-12-29T08:00:00Z",
+        "lastReview": "2025-12-12T08:00:00Z",
+        "reps": 7,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 3,
+          "stability": 58.469098,
+          "difficulty": 4.991833,
+          "state": "Review",
+          "elapsedDays": 24.0,
+          "retrievability": 0.799882,
+          "intervalDays": 58.469098,
+          "due": "2026-03-04T19:15:30.040701Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-03-04T19:15:30.040701Z",
+          "rating": 3,
+          "stability": 167.500138,
+          "difficulty": 4.983703,
+          "state": "Review",
+          "elapsedDays": 58.469098,
+          "retrievability": 0.9,
+          "intervalDays": 167.500138,
+          "due": "2026-08-19T07:15:41.970004Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2026-08-19T07:15:41.970004Z",
+          "rating": 3,
+          "stability": 443.391253,
+          "difficulty": 4.975611,
+          "state": "Review",
+          "elapsedDays": 167.500138,
+          "retrievability": 0.9,
+          "intervalDays": 443.391253,
+          "due": "2027-11-05T16:39:06.237160Z"
+        }
+      ]
+    },
+    {
+      "card": "overdue",
+      "rating": "Easy",
+      "initial": {
+        "stability": 10.0,
+        "difficulty": 5.0,
+        "state": "Review",
+        "due": "2025-12-29T08:00:00Z",
+        "lastReview": "2025-12-12T08:00:00Z",
+        "reps": 7,
+        "lapses": 1
+      },
+      "steps": [
+        {
+          "step": 1,
+          "reviewedAt": "2026-01-05T08:00:00Z",
+          "rating": 4,
+          "stability": 174.3917,
+          "difficulty": 4.184232,
+          "state": "Review",
+          "elapsedDays": 24.0,
+          "retrievability": 0.799882,
+          "intervalDays": 174.3917,
+          "due": "2026-06-28T17:24:02.870401Z"
+        },
+        {
+          "step": 2,
+          "reviewedAt": "2026-06-28T17:24:02.870401Z",
+          "rating": 4,
+          "stability": 1275.237763,
+          "difficulty": 3.240452,
+          "state": "Review",
+          "elapsedDays": 174.3917,
+          "retrievability": 0.9,
+          "intervalDays": 1275.237763,
+          "due": "2029-12-24T23:06:25.602091Z"
+        },
+        {
+          "step": 3,
+          "reviewedAt": "2029-12-24T23:06:25.602091Z",
+          "rating": 4,
+          "stability": 8519.132586,
+          "difficulty": 2.148575,
+          "state": "Review",
+          "elapsedDays": 1275.237763,
+          "retrievability": 0.9,
+          "intervalDays": 8519.132586,
+          "due": "2053-04-22T02:17:21.062178Z"
+        }
+      ]
+    }
+  ],
+  "migrationCases": [
+    {
+      "intervalDays": 0,
+      "easinessFactor": 2.5,
+      "repetitions": 0,
+      "lapses": 0,
+      "expectedStability": 0.1,
+      "expectedDifficulty": 3.0,
+      "expectedState": "Learning"
+    },
+    {
+      "intervalDays": 1,
+      "easinessFactor": 2.5,
+      "repetitions": 1,
+      "lapses": 0,
+      "expectedStability": 1.0,
+      "expectedDifficulty": 3.0,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 6,
+      "easinessFactor": 2.6,
+      "repetitions": 2,
+      "lapses": 0,
+      "expectedStability": 6.0,
+      "expectedDifficulty": 2.9,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 15,
+      "easinessFactor": 2.5,
+      "repetitions": 4,
+      "lapses": 0,
+      "expectedStability": 15.0,
+      "expectedDifficulty": 3.0,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 30,
+      "easinessFactor": 2.36,
+      "repetitions": 6,
+      "lapses": 1,
+      "expectedStability": 30.0,
+      "expectedDifficulty": 3.14,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 60,
+      "easinessFactor": 2.7,
+      "repetitions": 9,
+      "lapses": 0,
+      "expectedStability": 60.0,
+      "expectedDifficulty": 2.8,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 120,
+      "easinessFactor": 2.22,
+      "repetitions": 12,
+      "lapses": 2,
+      "expectedStability": 120.0,
+      "expectedDifficulty": 3.28,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 365,
+      "easinessFactor": 2.5,
+      "repetitions": 20,
+      "lapses": 0,
+      "expectedStability": 365.0,
+      "expectedDifficulty": 3.0,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 10,
+      "easinessFactor": 1.3,
+      "repetitions": 3,
+      "lapses": 5,
+      "expectedStability": 10.0,
+      "expectedDifficulty": 4.2,
+      "expectedState": "Review"
+    },
+    {
+      "intervalDays": 7,
+      "easinessFactor": 1.95,
+      "repetitions": 2,
+      "lapses": 1,
+      "expectedStability": 7.0,
+      "expectedDifficulty": 3.55,
+      "expectedState": "Review"
+    }
+  ]
+}

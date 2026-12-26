@@ -6,7 +6,18 @@ namespace PracticeService.Domain;
 public sealed record QuestionDraft(
     PracticeQuestionKind Kind, string Prompt, IReadOnlyList<QuestionOption> Options,
     IReadOnlyList<string> CorrectAnswers, string? Explanation, decimal Score, int Difficulty,
-    Guid? KnowledgePointId, IReadOnlyList<SourceReference> SourceReferences, QuestionStatus Status);
+    Guid? KnowledgePointId, IReadOnlyList<SourceReference> SourceReferences, QuestionStatus Status)
+{
+    // 证据链字段：引用三要素、生成时资料哈希、题目标记与分区、验算表达式、复核状态。
+    public CitationRef? Citation { get; init; }
+    public string? SourceHash { get; init; }
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+    public string? Tag { get; init; }
+    public string? Partition { get; init; }
+    public IReadOnlyList<Guid> CombinedKnowledgePointIds { get; init; } = [];
+    public string? VerifyExpression { get; init; }
+    public ReviewStatus ReviewStatus { get; init; } = ReviewStatus.None;
+}
 
 public static class PracticeRules
 {
@@ -19,13 +30,27 @@ public static class PracticeRules
         var options = draft.Options.Select(x => new QuestionOption(NormalizeOptionId(x.Id), x.Text.Trim())).ToArray();
         var answers = draft.CorrectAnswers.Select(NormalizeAnswer).Where(x => x.Length > 0).ToArray();
         ValidateAnswerShape(draft.Kind, options, answers);
+        if (draft.Kind == PracticeQuestionKind.Cloze) ValidateClozeShape(prompt, answers);
         if (project.GraphId.HasValue && draft.Status == QuestionStatus.Ready && !draft.KnowledgePointId.HasValue)
             throw new PracticeDomainException(422, "QUESTION_BINDING_REQUIRED", "知识图谱项目中的题目必须绑定知识点后才能进入正式题库。");
         var now = DateTimeOffset.UtcNow;
         return new PracticeQuestion(id ?? Guid.NewGuid(), project.ProjectId, project.QuestionBankId, draft.Kind,
             prompt, options, answers, string.IsNullOrWhiteSpace(draft.Explanation) ? null : draft.Explanation.Trim(),
             draft.Score, draft.Difficulty, draft.KnowledgePointId, draft.SourceReferences.ToArray(), draft.Status,
-            version, createdAt ?? now, now);
+            version, createdAt ?? now, now)
+        {
+            Citation = draft.Citation,
+            SourceHash = draft.SourceHash,
+            Warnings = draft.Warnings.ToArray(),
+            Tag = draft.Tag,
+            Partition = draft.Partition,
+            CombinedKnowledgePointIds = draft.CombinedKnowledgePointIds.ToArray(),
+            VerifyExpression = draft.VerifyExpression,
+            // 落在待复核队列的题自动带上 pending 复核状态，避免出现「在队列里但没有复核状态」的题。
+            ReviewStatus = draft.Status == QuestionStatus.PendingReview && draft.ReviewStatus == ReviewStatus.None
+                ? ReviewStatus.Pending
+                : draft.ReviewStatus
+        };
     }
 
     public static void ValidateAnswerShape(PracticeQuestionKind kind, IReadOnlyList<QuestionOption> options, IReadOnlyList<string> answers)
@@ -41,6 +66,22 @@ public static class PracticeRules
         else if (options.Count != 0) AnswerInvalid("只有单选题可以包含 options。");
         if (kind == PracticeQuestionKind.TrueFalse && (answers.Count != 1 || NormalizeTrueFalse(answers[0]) is null))
             AnswerInvalid("判断题答案必须是可识别的 true 或 false。");
+        if (kind == PracticeQuestionKind.Cloze && answers.Count != 1)
+            AnswerInvalid("挖空题必须恰好有一个标准答案。");
+    }
+
+    /// <summary>
+    /// 挖空题只接受 <c>{{c1::答案}}</c> 一种语法，并且必须恰好一个空格；
+    /// 答案文本必须与挖空内容一致，避免判分端与渲染端对不上。
+    /// </summary>
+    public static void ValidateClozeShape(string prompt, IReadOnlyList<string> answers)
+    {
+        if (ClozeQuestion.CountBlanks(prompt) != 1)
+            AnswerInvalid("挖空题必须恰好包含一个 {{c1::答案}} 空格。");
+        var parsed = ClozeQuestion.Read(prompt);
+        if (parsed is null) { AnswerInvalid("挖空语法无效。"); return; }
+        if (answers.Count != 1 || !string.Equals(NormalizeAnswer(parsed.ExpectedAnswer), NormalizeAnswer(answers[0]), StringComparison.Ordinal))
+            AnswerInvalid("挖空题的标准答案必须与挖空内容一致。");
     }
 
     public static IReadOnlyList<PracticeQuestion> SelectQuestions(

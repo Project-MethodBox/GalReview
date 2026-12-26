@@ -328,6 +328,19 @@ export const ROUTE_TABLE: RouteEntry[] = [
     auth: 'user',
     rateLimitCategory: 'general',
   },
+  // 复习调度与连续性（KnowledgeService 侧，方案 §6 / §8）
+  {
+    path: '/api/v1/study-projects',
+    service: 'knowledgeService',
+    auth: 'user',
+    rateLimitCategory: 'general',
+  },
+  {
+    path: '/api/v1/streaks',
+    service: 'knowledgeService',
+    auth: 'user',
+    rateLimitCategory: 'general',
+  },
   {
     path: '/api/v1/game-generations',
     service: 'galGameService',

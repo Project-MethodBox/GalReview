@@ -56,6 +56,41 @@
             "type": "array",
             "items": { "$ref": "#/$defs/asset" },
             "description": "资源引用列表，可为空数组。"
+        },
+        "cg": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/$defs/cg" },
+            "description": "可选：CG（事件画面）画廊条目。缺省或 null 表示该包没有 CG。cgId 在包内唯一。"
+        },
+        "endings": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/$defs/ending" },
+            "description": "可选：结局画廊条目。缺省或 null 表示该包没有结局声明。"
+        },
+        "hooks": {
+            "type": ["array", "null"],
+            "items": { "type": "string" },
+            "description": "可选：钩子白名单声明。钩子名只允许 onSceneEnter / onChoice，可选地以 \"hookName:actionId\" 形式引用内置动作（showHint / setMarker / unlockCg）。越界值由校验器拒绝（HOOK_NOT_ALLOWED / HOOK_ACTION_NOT_ALLOWED）。"
+        },
+        "i18n": {
+            "type": ["object", "null"],
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+            },
+            "description": "可选：包级多语言字典，locale → 键 → 译文。键格式为 scene:{sceneId}:{dialogueIndex} 或 choice:{choiceId}。"
+        },
+        "author": {
+            "type": ["string", "null"],
+            "description": "可选：作者署名（社区包必须署名）。"
+        },
+        "sourceUrl": {
+            "type": ["string", "null"],
+            "description": "可选：剧情包来源地址。"
+        },
+        "unreviewed": {
+            "type": "boolean",
+            "description": "社区包标记「未审核」；生成器产出的官方包为 false。"
         }
     },
     "$defs": {
@@ -174,6 +209,52 @@
                 },
                 "purpose": {
                     "enum": ["EXPLAIN", "QUESTION", "FEEDBACK"]
+                }
+            }
+        },
+        "cg": {
+            "type": "object",
+            "required": ["cgId", "assetId"],
+            "additionalProperties": false,
+            "properties": {
+                "cgId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "包内唯一；空白由校验器拒绝（EMPTY_CG_FIELD），重复由校验器拒绝（DUPLICATE_CG_ID）。"
+                },
+                "title": {
+                    "type": ["string", "null"],
+                    "description": "可选画廊标题。"
+                },
+                "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "画廊使用的图片资源；空白由校验器拒绝（EMPTY_CG_FIELD）。"
+                },
+                "condition": {
+                    "type": ["string", "null"],
+                    "description": "可选解锁条件，由播放事件判定：scene:{sceneId} / choice:{choiceId} / marker:{name}，可用 & 与 | 组合。为空表示只能由进度接口显式解锁。"
+                }
+            }
+        },
+        "ending": {
+            "type": "object",
+            "required": ["endingId", "title"],
+            "additionalProperties": false,
+            "properties": {
+                "endingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "包内唯一；空白由校验器拒绝（EMPTY_ENDING_FIELD），重复由校验器拒绝（DUPLICATE_ENDING_ID）。"
+                },
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "结局标题，画廊直接展示；空白由校验器拒绝（MISSING_ENDING_TITLE）。"
+                },
+                "condition": {
+                    "type": ["string", "null"],
+                    "description": "可选解锁条件，语法同 cg.condition。"
                 }
             }
         },

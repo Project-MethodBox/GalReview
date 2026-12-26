@@ -18,6 +18,15 @@ public sealed class ReciteQuestionGenerator(
         PracticeQuestionKind.TermDefinition,
         PracticeQuestionKind.Essay
     ];
+    // 挖空题必须显式请求：默认题型集合保持原样，避免改变既有建库行为。
+    internal static readonly PracticeQuestionKind[] SupportedKinds =
+    [
+        PracticeQuestionKind.SingleChoice,
+        PracticeQuestionKind.FillBlank,
+        PracticeQuestionKind.TermDefinition,
+        PracticeQuestionKind.Essay,
+        PracticeQuestionKind.Cloze
+    ];
     private readonly ModelQuestionClient _model = new(clients, configuration);
 
     private int Parallelism => Math.Clamp(configuration.GetValue("QuestionGeneration:Parallelism", 4), 1, 8);
@@ -26,8 +35,11 @@ public sealed class ReciteQuestionGenerator(
     {
         Validate(input);
         var extraction = GroundedQuestionExtractor.ExtractGroundedQuestions(input);
+        var clozeCount = input.Kinds.Contains(PracticeQuestionKind.Cloze)
+            ? ClozeQuestionExtractor.Extract(input.Materials, input.Points, []).Count
+            : 0;
         var chunks = QuestionChunker.BuildChunks(input.Materials, input.Points).Count(chunk => chunk.Points.Count > 0 && !QuestionChunker.IsCoveredChunk(chunk, extraction.CoveredRanges));
-        var target = ResolveTargetCount(input, extraction.Drafts.Count, chunks, extraction.IsExplicitQuestionBank);
+        var target = ResolveTargetCount(input, extraction.Drafts.Count + clozeCount, chunks, extraction.IsExplicitQuestionBank);
         if (extraction.IsExplicitQuestionBank || extraction.Drafts.Count >= target)
             return new(target, 1, extraction.IsExplicitQuestionBank ? "SOURCE_EXTRACTION" : "HYBRID_EXTRACTION");
 
@@ -43,12 +55,21 @@ public sealed class ReciteQuestionGenerator(
         var allChunks = QuestionChunker.BuildChunks(input.Materials, input.Points)
             .Where(chunk => chunk.Points.Count > 0 && !QuestionChunker.IsCoveredChunk(chunk, extraction.CoveredRanges))
             .ToArray();
-        var target = ResolveTargetCount(input, extraction.Drafts.Count, allChunks.Length, extraction.IsExplicitQuestionBank);
+        var clozeDrafts = input.Kinds.Contains(PracticeQuestionKind.Cloze)
+            ? ClozeQuestionExtractor.Extract(input.Materials, input.Points, [])
+            : [];
+        var target = ResolveTargetCount(input, extraction.Drafts.Count + clozeDrafts.Count, allChunks.Length, extraction.IsExplicitQuestionBank);
         var drafts = extraction.Drafts.Take(target).ToList();
         var diagnostics = extraction.Diagnostics.ToList();
+        foreach (var cloze in clozeDrafts)
+        {
+            if (drafts.Count >= target) break;
+            drafts.Add(cloze);
+        }
 
         if (extraction.IsExplicitQuestionBank || drafts.Count >= target)
-            return new(drafts, diagnostics, 1, extraction.IsExplicitQuestionBank ? "SOURCE_EXTRACTION" : "HYBRID_EXTRACTION");
+            return new(ApplyEvidencePipeline(drafts, input, diagnostics).ToList(), diagnostics, 1,
+                extraction.IsExplicitQuestionBank ? "SOURCE_EXTRACTION" : "HYBRID_EXTRACTION");
 
         if (!_model.IsConfigured)
         {
@@ -95,9 +116,87 @@ public sealed class ReciteQuestionGenerator(
                 if (seenQuestions.Add(QuestionDedupKey(draft))) drafts.Add(draft);
             }
         }
+        drafts = ApplyEvidencePipeline(drafts, input, diagnostics).ToList();
         if (drafts.Count == 0)
             diagnostics.Add(new(null, "NO_VERIFIED_QUESTIONS", "没有题目通过来源、答案、题型和知识点的全部校验门禁。", false));
         return new(drafts, diagnostics, Math.Max(1, actualTokens), extraction.Drafts.Count == 0 ? "GROUNDED_GENERATION" : "HYBRID_GENERATION");
+    }
+
+    /// <summary>
+    /// 证据链门禁（§9.1 与 §9.4）：每道题都要绑定到一段真实检索结果；
+    /// 绑定不上证据或校验器命中错误的题只能进待复核，不能进正式题库。
+    /// 校验器与生成器分离：这里只判断已经生成的题目，不参与生成。
+    /// </summary>
+    internal static IReadOnlyList<QuestionDraft> ApplyEvidencePipeline(
+        IReadOnlyList<QuestionDraft> drafts,
+        QuestionGenerationInput input,
+        List<PracticeJobDiagnostic> diagnostics)
+    {
+        var materials = input.Materials.ToDictionary(material => material.MaterialId);
+        var results = new List<QuestionDraft>();
+        foreach (var draft in drafts)
+        {
+            var source = draft.SourceReferences.FirstOrDefault();
+            var warnings = draft.Warnings.ToList();
+            var status = draft.Status;
+            var reviewStatus = draft.ReviewStatus;
+            CitationRef? citation = draft.Citation;
+            string? sourceHash = draft.SourceHash;
+
+            if (source is not null && materials.TryGetValue(source.MaterialId, out var material))
+            {
+                var start = (int)Math.Clamp(source.StartOffset, 0, material.Text.Length);
+                var end = (int)Math.Clamp(source.EndOffset, start, material.Text.Length);
+                var excerpt = material.Text[start..end];
+                var binding = CitationBindingRules.Bind(draft.Kind, draft.Options, draft.CorrectAnswers, excerpt,
+                    material.MaterialId, material.SourceFile, source.StartOffset, source.EndOffset, material.Spans);
+                citation = binding.Citation;
+                sourceHash = material.TextChecksum;
+                if (!binding.Bound || !binding.EvidenceSupported)
+                {
+                    warnings.Add(CitationBindingRules.EvidenceWarning);
+                    status = QuestionStatus.PendingReview;
+                    reviewStatus = ReviewStatus.Pending;
+                    diagnostics.Add(new(material.MaterialId, "CITATION_BINDING_FAILED",
+                        "题目没有绑定到能支持标准答案的原文片段，已转入待复核。", false));
+                }
+                var validation = QuestionValidator.Validate(draft.Kind, draft.Prompt, draft.Options,
+                    draft.CorrectAnswers, excerpt, draft.VerifyExpression);
+                foreach (var issue in validation.Issues)
+                {
+                    warnings.Add($"validator:{issue.Class}");
+                    status = QuestionStatus.PendingReview;
+                    reviewStatus = ReviewStatus.Pending;
+                    diagnostics.Add(new(material.MaterialId, "QUESTION_VALIDATION_FAILED",
+                        $"校验器命中 {issue.Scope}/{issue.Class}：{issue.Message}", false));
+                }
+            }
+            else
+            {
+                warnings.Add(CitationBindingRules.EvidenceWarning);
+                status = QuestionStatus.PendingReview;
+                reviewStatus = ReviewStatus.Pending;
+                diagnostics.Add(new(source?.MaterialId, "CITATION_BINDING_FAILED",
+                    "题目没有可核对的原文引用，已转入待复核。", false));
+            }
+
+            // 研习册设为 Manual 时，全部自动成题先进待复核，由用户接受后才进正式题库。
+            if (input.ReviewMode == ProjectReviewMode.Manual)
+            {
+                status = QuestionStatus.PendingReview;
+                reviewStatus = ReviewStatus.Pending;
+            }
+
+            results.Add(draft with
+            {
+                Citation = citation,
+                SourceHash = sourceHash,
+                Warnings = warnings.Distinct().ToArray(),
+                Status = status,
+                ReviewStatus = reviewStatus
+            });
+        }
+        return results;
     }
 
     private static void Validate(QuestionGenerationInput input)
@@ -108,9 +207,9 @@ public sealed class ReciteQuestionGenerator(
         if (input.Points.Count == 0) throw new PracticeDomainException(422, "PLAN_TARGETS_EMPTY", "整册知识点快照为空，无法为题目标记知识点。");
         if (input.RequestedTargetCount is < 1 or > MaximumQuestions)
             throw new PracticeDomainException(400, "VALIDATION_ERROR", $"targetCount 必须在 1-{MaximumQuestions} 范围内，或省略以自动建库。");
-        var unsupported = input.Kinds.Except(ClassicKinds).ToArray();
+        var unsupported = input.Kinds.Except(SupportedKinds).ToArray();
         if (unsupported.Length > 0)
-            throw new PracticeDomainException(400, "QUESTION_KIND_UNSUPPORTED", "自动建库仅支持单选、填空、名词解释和简答/论述；判断题仍可手工录入或导入。", new { kinds = unsupported });
+            throw new PracticeDomainException(400, "QUESTION_KIND_UNSUPPORTED", "自动建库支持单选、填空、名词解释、简答/论述与挖空；判断题仍可手工录入或导入。", new { kinds = unsupported });
     }
 
     private static int ResolveTargetCount(QuestionGenerationInput input, int extractedCount, int groundedChunkCount, bool explicitQuestionBank)

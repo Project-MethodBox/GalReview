@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { errorMessage } from '../../lib/errorMessage'
 import { createUuidV4 } from '../../lib/uuid'
 import { readWorkflow, updateWorkflow, clearCompletedReview } from '../../lib/workflow'
+import type { PlaybackSnapshot } from '../../lib/storyPlayback'
 import type {
   AnswerResult,
   GameChoice,
@@ -96,6 +97,25 @@ export function useStoryProgress(options: StoryProgressOptions) {
 
   function markRunStarted() {
     startedAtRef.current = Date.now()
+  }
+
+  /**
+   * 回到某个选择点：恢复位置与访问轨迹。
+   * 注意这里不撤销已经记录的作答——回跳只回放位置，重新作答由后端按
+   * attemptNumber 记成额外作答（方案 §12.1）。
+   */
+  function restoreSnapshot(snapshot: PlaybackSnapshot) {
+    setSceneId(snapshot.position.sceneId)
+    setChoiceFeedback(undefined)
+    setVisitedSceneIds(snapshot.visitedSceneIds)
+    sceneStartedAtRef.current = Date.now()
+  }
+
+  /** 读档：直接跳到存档所在场景。 */
+  function jumpToScene(nextSceneId: string) {
+    setSceneId(nextSceneId)
+    setChoiceFeedback(undefined)
+    sceneStartedAtRef.current = Date.now()
   }
 
   function createAnswer(choice: GameChoice, attemptId: string, occurredAt: string, event?: Record<string, unknown>): AnswerResult | null {
@@ -338,7 +358,7 @@ export function useStoryProgress(options: StoryProgressOptions) {
     choiceFeedback,
     reviewKnowledge, reviewKnowledgeLoading, reviewKnowledgeError,
     resultKeyRef,
-    enterScene, beginFreshRun, resetProgress, markRunStarted,
+    enterScene, beginFreshRun, resetProgress, markRunStarted, restoreSnapshot, jumpToScene,
     choose, continueAfterFeedback, finish, finishCurrentScene, finishReviewEarly, loadReviewKnowledge,
   }
 }

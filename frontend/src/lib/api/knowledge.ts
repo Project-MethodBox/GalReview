@@ -12,6 +12,15 @@ import type {
   MasteryRecord,
   MasteryRecordPage,
   PlanGraph,
+  Uuid,
+  DateTime,
+  DailyTask,
+  ReviewAdjustment,
+  ReviewCalendarDay,
+  ReviewSchedulerSettings,
+  SchedulerKind,
+  StageReport,
+  StreakState,
 } from '../../types/api'
 
 export function createGraphBuild(studyProjectId: string, materialId: string, subjectHint?: string): Promise<GraphBuildJob> {
@@ -115,4 +124,53 @@ export function createLearningPlan(
       maximumDependencyDepth: options.maximumDependencyDepth ?? 5,
     }),
   })
+}
+
+/* ===== 复习调度与连续性（方案 §6 / §8） ===== */
+
+/** 读取册级调度设置：scheduler + 目标保留率 + 每日预算。 */
+export function getReviewScheduler(studyProjectId: string): Promise<ReviewSchedulerSettings> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/review-scheduler')
+}
+
+/** 保存册级调度设置（每册独立，不做全局切换）。 */
+export function updateReviewScheduler(
+  studyProjectId: string,
+  settings: { scheduler: SchedulerKind; desiredRetention: number; dailyNew: number; dailyReview: number },
+): Promise<ReviewSchedulerSettings> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/review-scheduler', {
+    method: 'PUT',
+    body: json(settings),
+  })
+}
+
+/** 复习日历数据：每天的作答数与逾期数（月视图与热力共用）。 */
+export function getReviewCalendar(studyProjectId: string, from: string, to: string): Promise<ReviewCalendarDay[]> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/review-calendar' + query({ from, to }))
+}
+
+/** 改期：把某个知识点推迟若干天，不改历史与掌握度。 */
+export function adjustReviewSchedule(
+  studyProjectId: string,
+  adjustment: ReviewAdjustment,
+): Promise<{ pointId: Uuid; nextReviewAt: DateTime }> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/review-adjustments', {
+    method: 'POST',
+    body: json(adjustment),
+  })
+}
+
+/** 连续天数与每日任务（当前用户）。 */
+export function getStreaks(): Promise<StreakState> {
+  return request('/streaks')
+}
+
+/** 某个研习册的每日任务。 */
+export function getDailyTasks(studyProjectId: string): Promise<{ tasks: DailyTask[] }> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/daily-tasks')
+}
+
+/** 阶段报告：最近 N 天与前 N 天的对比。 */
+export function getStageReport(studyProjectId: string, days = 14): Promise<StageReport> {
+  return request('/study-projects/' + encodeURIComponent(studyProjectId) + '/stage-reports' + query({ days }))
 }

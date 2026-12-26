@@ -14,4 +14,7 @@ public sealed record ReviewPlanGraph(
     double EstimatedCoverage,
     string AlgorithmVersion,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    string Scheduler = "sm2",
+    double DesiredRetention = 0.9,
+    string Sort = "due");

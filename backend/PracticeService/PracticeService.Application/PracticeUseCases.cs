@@ -14,7 +14,8 @@ public sealed class GetReadinessHandler : IRequestHandler<GetReadinessQuery, Rea
 }
 
 public sealed record GenerateQuestionsCommand(Guid OwnerUserId, Guid ProjectId, Guid IdempotencyKey, Guid? ReviewPlanId,
-    string? SnapshotVersion, IReadOnlyList<PracticeQuestionKind> Kinds, int? TargetCount, string GeneratorVersion) : IRequest<PracticeJob>;
+    string? SnapshotVersion, IReadOnlyList<PracticeQuestionKind> Kinds, int? TargetCount, string GeneratorVersion,
+    bool IncludeCombination = false) : IRequest<PracticeJob>;
 public sealed record ImportExamCommand(Guid OwnerUserId, Guid ProjectId, Guid MaterialId, Guid IdempotencyKey) : IRequest<PracticeJob>;
 public sealed record GetPracticeJobQuery(Guid OwnerUserId, Guid JobId) : IRequest<PracticeJob>;
 public sealed record GetQuestionHelpQuery(Guid OwnerUserId, Guid QuestionId, bool GenerateExplanation) : IRequest<QuestionHelp>;
@@ -29,7 +30,7 @@ public sealed class ContentHandlers(IPracticeRepository repository, IPracticeGat
     {
         var project = PracticeOwnership.Project(request.ProjectId, request.OwnerUserId, repository);
         ValidateJob(request.IdempotencyKey, request.TargetCount);
-        var payloadHash = PracticeRules.Sha256($"{request.ReviewPlanId}|{request.SnapshotVersion}|{string.Join(',', request.Kinds)}|{request.TargetCount}|{request.GeneratorVersion}");
+        var payloadHash = PracticeRules.Sha256($"{request.ReviewPlanId}|{request.SnapshotVersion}|{string.Join(',', request.Kinds)}|{request.TargetCount}|{request.GeneratorVersion}|{request.IncludeCombination}");
         var existing = repository.FindJob(request.OwnerUserId, request.ProjectId, request.IdempotencyKey);
         if (existing is not null) return existing.PayloadHash == payloadHash ? existing : throw new PracticeDomainException(409, "IDEMPOTENCY_KEY_REUSED", "幂等键已用于不同生成请求。");
         if (project.GraphId is null)
@@ -49,7 +50,11 @@ public sealed class ContentHandlers(IPracticeRepository repository, IPracticeGat
             if (material.OwnerUserId != request.OwnerUserId) throw PracticeOwnership.NotFound();
             materials.Add(material);
         }
-        var generationInput = new QuestionGenerationInput(materials, request.Kinds, request.TargetCount, plan.Points, request.GeneratorVersion);
+        // 记录资料当前的内容哈希，并按新哈希把旧题标记为 stale（资料已改版，请重建）。
+        project = BindSourceHashes(project, materials);
+        var currentHashes = materials.ToDictionary(material => material.MaterialId, material => material.TextChecksum);
+        var generationInput = new QuestionGenerationInput(materials, request.Kinds, request.TargetCount, plan.Points,
+            request.GeneratorVersion, project.ReviewMode);
         var estimate = questionGenerator.Estimate(generationInput);
         await billing.ReserveAsync(request.OwnerUserId, request.IdempotencyKey, "PRACTICE_GENERATION", estimate.MaximumTokenUnits, ct);
         var now = DateTimeOffset.UtcNow;
@@ -65,18 +70,38 @@ public sealed class ContentHandlers(IPracticeRepository repository, IPracticeGat
         {
             var batch = await questionGenerator.GenerateAsync(generationInput, ct);
             diagnostics.AddRange(batch.Diagnostics);
-            foreach (var draft in batch.Drafts)
+            var drafts = batch.Drafts.ToList();
+            if (request.IncludeCombination)
+            {
+                var combination = BuildCombinationDrafts(project, plan.Points, materials, DateTimeOffset.UtcNow);
+                drafts.AddRange(combination.Drafts);
+                diagnostics.AddRange(combination.Diagnostics);
+            }
+            var createdQuestions = new List<PracticeQuestion>();
+            foreach (var draft in drafts)
             {
                 try
                 {
-                    var generatedQuestion = repository.CreateQuestion(PracticeRules.CreateQuestion(project, draft));
+                    // 题目必须记录生成时资料的内容哈希，资料改版后据此判断过期。
+                    var hash = draft.SourceHash ?? (draft.SourceReferences.FirstOrDefault() is { } reference
+                        && currentHashes.TryGetValue(reference.MaterialId, out var known) ? known : null);
+                    var generatedQuestion = repository.CreateQuestion(PracticeRules.CreateQuestion(project,
+                        hash is null ? draft : draft with { SourceHash = hash }));
+                    createdQuestions.Add(generatedQuestion);
                     created++;
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 { diagnostics.Add(new(draft.SourceReferences.FirstOrDefault()?.MaterialId, error is PracticeDomainException domain ? domain.Code : "QUESTION_GENERATION_FAILED", error.Message, true)); }
             }
-            var status = created == 0 ? PracticeJobStatus.Failed : diagnostics.Count == 0 ? PracticeJobStatus.Succeeded : PracticeJobStatus.PartiallySucceeded;
-            job = job with { Status = status, Progress = 1, CreatedCount = created, Diagnostics = diagnostics, FinishedAt = DateTimeOffset.UtcNow };
+            // 任务阶段：parsed → grounded → generated → verified → published；门禁不过不标完成。
+            var gateFailed = createdQuestions.Count(question => question.Status == QuestionStatus.PendingReview && HasGateWarning(question));
+            var awaitingReview = createdQuestions.Count(question => question.Status == QuestionStatus.PendingReview && !HasGateWarning(question));
+            var outcome = QuestionTaskFlow.Complete(created, gateFailed, awaitingReview, diagnostics);
+            var status = outcome.Status == PracticeJobStatus.Succeeded && diagnostics.Count > 0
+                ? PracticeJobStatus.PartiallySucceeded
+                : outcome.Status;
+            job = job with { Status = status, Stage = outcome.Stage, Progress = 1, CreatedCount = created,
+                Diagnostics = outcome.Diagnostics, FinishedAt = DateTimeOffset.UtcNow };
             repository.SaveJob(job);
             if (created == 0) await billing.ReleaseAsync(request.IdempotencyKey, CancellationToken.None);
             else
@@ -149,6 +174,89 @@ public sealed class ContentHandlers(IPracticeRepository repository, IPracticeGat
         var ranked = matches.OrderByDescending(x => x.Similarity).ToArray();
         var explanation = request.GenerateExplanation && ranked.Length > 0 ? $"根据资料原文：{ranked[0].Excerpt}" : null;
         return new(question.QuestionId, ranked, explanation, ranked.Length > 0, explanation is null ? null : "grounded-template-v1");
+    }
+
+    /// <summary>记录资料当前的内容哈希，并把依据旧版资料生成的题目标记为 stale。</summary>
+    private StudyProject BindSourceHashes(StudyProject project, IReadOnlyList<MaterialText> materials)
+    {
+        var bindings = SourceHashRules.Bind(materials, DateTimeOffset.UtcNow);
+        var currentHashes = materials.ToDictionary(material => material.MaterialId, material => material.TextChecksum);
+        foreach (var question in repository.ListQuestions(project.ProjectId))
+        {
+            if (!SourceHashRules.IsStale(question, currentHashes)) continue;
+            repository.SaveQuestion(SourceHashRules.MarkStale(question));
+        }
+        var unchanged = project.SourceBindings.Count == bindings.Count
+            && project.SourceBindings.All(binding => bindings.Any(candidate =>
+                candidate.MaterialId == binding.MaterialId
+                && string.Equals(candidate.SourceHash, binding.SourceHash, StringComparison.OrdinalIgnoreCase)));
+        if (unchanged) return project;
+        var updated = project with { SourceBindings = bindings, UpdatedAt = DateTimeOffset.UtcNow };
+        repository.SaveProject(updated);
+        return updated;
+    }
+
+    private static bool HasGateWarning(PracticeQuestion question) =>
+        question.Warnings.Contains(CitationBindingRules.EvidenceWarning)
+        || question.Warnings.Any(warning => warning.StartsWith("validator:", StringComparison.Ordinal));
+
+    /// <summary>
+    /// 组合题（synthesis）：只组合「各自单独练过、且没有一起练过」的同层知识点，每周最多 3 道。
+    /// </summary>
+    private (IReadOnlyList<QuestionDraft> Drafts, IReadOnlyList<PracticeJobDiagnostic> Diagnostics) BuildCombinationDrafts(
+        StudyProject project,
+        IReadOnlyList<PlanGraphPoint> points,
+        IReadOnlyList<MaterialText> materials,
+        DateTimeOffset now)
+    {
+        var diagnostics = new List<PracticeJobDiagnostic>();
+        var (alone, together) = AnalysePractised(project.ProjectId);
+        var existingThisWeek = CombinationQuestionRules.CountThisWeek(repository.ListQuestions(project.ProjectId), now);
+        var pairs = CombinationQuestionRules.SelectPairs(points, alone, together, existingThisWeek);
+        var drafts = new List<QuestionDraft>();
+        foreach (var pair in pairs)
+        {
+            var first = points.First(point => point.KnowledgePointId == pair.FirstPointId);
+            var second = points.First(point => point.KnowledgePointId == pair.SecondPointId);
+            QuestionDraft? draft = null;
+            foreach (var material in materials)
+            {
+                draft = CombinationQuestionBuilder.TryBuild(first, second, material);
+                if (draft is not null) break;
+            }
+            if (draft is null)
+            {
+                diagnostics.Add(new(null, "COMBINATION_SOURCE_NOT_FOUND",
+                    "两个知识点在资料里没有同时出现的句子，未生成组合题。", false));
+                continue;
+            }
+            drafts.Add(draft);
+        }
+        if (drafts.Count == 0 && pairs.Count > 0)
+            diagnostics.Add(new(null, "COMBINATION_QUESTION_EMPTY", "本周没有可用的组合题。", false));
+        return (drafts, diagnostics);
+    }
+
+    /// <summary>哪些知识点被单独练过、哪些知识点已经一起练过。</summary>
+    private (IReadOnlySet<Guid> Alone, IReadOnlySet<string> Together) AnalysePractised(Guid projectId)
+    {
+        var alone = new HashSet<Guid>();
+        var multi = new HashSet<Guid>();
+        var together = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var session in repository.ListSessions(projectId))
+        {
+            var answered = session.Answers
+                .Select(answer => repository.GetQuestion(answer.QuestionId)?.KnowledgePointId)
+                .Where(pointId => pointId.HasValue).Select(pointId => pointId!.Value).Distinct().ToArray();
+            if (answered.Length == 1) alone.Add(answered[0]);
+            if (answered.Length <= 1) continue;
+            foreach (var pointId in answered) multi.Add(pointId);
+            for (var i = 0; i < answered.Length; i++)
+                for (var j = i + 1; j < answered.Length; j++)
+                    together.Add(CombinationQuestionRules.PairKey(answered[i], answered[j]));
+        }
+        alone.ExceptWith(multi);
+        return (alone, together);
     }
 
     private static IEnumerable<QuestionDraft> ParseExam(MaterialText material)
@@ -349,12 +457,23 @@ public sealed class CreateExamPaperHandler(IPracticeRepository repository, IPrac
     }
 }
 
-public sealed record CreateSessionCommand(Guid OwnerUserId, Guid ProjectId, PracticeSessionMode Mode, Guid? ReviewPlanId, string? SnapshotVersion, Guid? ExamPaperId, int QuestionCount, IReadOnlyList<PracticeQuestionKind> Kinds, int? DurationSeconds, int? Seed) : IRequest<SessionDetails>;
+public sealed record CreateSessionCommand(Guid OwnerUserId, Guid ProjectId, PracticeSessionMode Mode, Guid? ReviewPlanId, string? SnapshotVersion, Guid? ExamPaperId, int QuestionCount, IReadOnlyList<PracticeQuestionKind> Kinds, int? DurationSeconds, int? Seed, Guid? KnowledgePointId = null) : IRequest<SessionDetails>;
 public sealed record GetSessionQuery(Guid OwnerUserId, Guid SessionId) : IRequest<SessionDetails>;
-public sealed record SaveAnswerCommand(Guid OwnerUserId, Guid SessionId, Guid QuestionId, IReadOnlyList<string> Answer, int ResponseTimeMs, int AttemptNumber, Guid IdempotencyKey) : IRequest<AnswerOutcome>;
+public sealed record SaveAnswerCommand(Guid OwnerUserId, Guid SessionId, Guid QuestionId, IReadOnlyList<string> Answer, int ResponseTimeMs, int AttemptNumber, Guid IdempotencyKey, string? SelfRating = null) : IRequest<AnswerOutcome>;
 public sealed record CompleteSessionCommand(Guid OwnerUserId, Guid SessionId, Guid IdempotencyKey) : IRequest<CompletionOutcome>;
-public sealed record SessionDetails(PracticeSession Session, IReadOnlyList<PracticeQuestion> Questions);
-public sealed record AnswerOutcome(PracticeAnswer Answer, bool Duplicate, bool Degraded);
+public sealed record SessionDetails(PracticeSession Session, IReadOnlyList<PracticeQuestion> Questions)
+{
+    // 幂等命中：同册同知识点未答未跳过时再次请求，返回原会话而不是新建。
+    public bool Duplicate { get; init; }
+}
+public sealed record AnswerOutcome(PracticeAnswer Answer, bool Duplicate, bool Degraded)
+{
+    // 字符级输入比对：只做展示，不参与判分。
+    public AnswerDiff? Diff { get; init; }
+    // 挖空题答后揭示的原文句子。
+    public ClozePrompt? Reveal { get; init; }
+}
+public sealed record SkipQuestionCommand(Guid OwnerUserId, Guid SessionId, Guid QuestionId) : IRequest<PracticeSession>;
 public sealed record CompletionOutcome(PracticeSession Session, object Evidence, bool Duplicate);
 
 internal static class PracticePlanRules
@@ -371,7 +490,8 @@ internal static class PracticePlanRules
 
 public sealed class SessionHandlers(IPracticeRepository repository, IPracticeGateway gateway, IAnswerScorer scorer) :
     IRequestHandler<CreateSessionCommand, SessionDetails>, IRequestHandler<GetSessionQuery, SessionDetails>,
-    IRequestHandler<SaveAnswerCommand, AnswerOutcome>, IRequestHandler<CompleteSessionCommand, CompletionOutcome>
+    IRequestHandler<SaveAnswerCommand, AnswerOutcome>, IRequestHandler<CompleteSessionCommand, CompletionOutcome>,
+    IRequestHandler<SkipQuestionCommand, PracticeSession>
 {
     public async Task<SessionDetails> Handle(CreateSessionCommand request, CancellationToken ct)
     {
@@ -387,7 +507,16 @@ public sealed class SessionHandlers(IPracticeRepository repository, IPracticeGat
                 await AutomaticQuestionBinding.ReconcileDraftsAsync(project, plan.Points, repository, gateway, ct);
         }
         var seed = request.Seed ?? RandomNumberGenerator.GetInt32(int.MaxValue); IReadOnlyList<PracticeQuestion> selected;
-        if (request.Mode == PracticeSessionMode.Exam)
+        if (request.KnowledgePointId is Guid scopedPointId)
+        {
+            // 同册同知识点未答未跳过时返回原会话（StudyHarness 的出题幂等）。
+            var reusable = FindReusableSession(project, request.OwnerUserId, scopedPointId);
+            if (reusable is not null) return reusable;
+            var scoped = repository.ListQuestions(project.ProjectId)
+                .Where(question => question.KnowledgePointId == scopedPointId && question.Status == QuestionStatus.Ready).ToArray();
+            selected = PracticeRules.SelectQuestions(scoped, 1, seed, request.Kinds);
+        }
+        else if (request.Mode == PracticeSessionMode.Exam)
         {
             if (request.ExamPaperId is null) throw new PracticeDomainException(400, "VALIDATION_ERROR", "EXAM 会话必须提供 examPaperId。");
             var paper = repository.GetExamPaper(request.ExamPaperId.Value);
@@ -412,6 +541,28 @@ public sealed class SessionHandlers(IPracticeRepository repository, IPracticeGat
             seed, PracticeSessionStatus.Active, null, null, now, now, null));
         return new(session, selected);
     }
+    /// <summary>找出仍然可复用的会话：同一知识点还有未作答且未跳过的题。</summary>
+    private SessionDetails? FindReusableSession(StudyProject project, Guid ownerUserId, Guid knowledgePointId)
+    {
+        var questionIds = repository.ListQuestions(project.ProjectId)
+            .Where(question => question.KnowledgePointId == knowledgePointId && question.Status == QuestionStatus.Ready)
+            .Select(question => question.QuestionId).ToHashSet();
+        if (questionIds.Count == 0) return null;
+        foreach (var session in repository.ListSessions(project.ProjectId)
+            .Where(candidate => candidate.OwnerUserId == ownerUserId && candidate.Status == PracticeSessionStatus.Active)
+            .OrderByDescending(candidate => candidate.CreatedAt))
+        {
+            var reusable = session.QuestionIds.Where(questionId =>
+                questionIds.Contains(questionId)
+                && !session.SkippedQuestionIds.Contains(questionId)
+                && !session.Answers.Any(answer => answer.QuestionId == questionId)).ToArray();
+            if (reusable.Length == 0) continue;
+            var questions = session.QuestionIds.Select(repository.GetQuestion).Where(question => question is not null).Cast<PracticeQuestion>().ToArray();
+            return new SessionDetails(session, questions) { Duplicate = true };
+        }
+        return null;
+    }
+
     public Task<SessionDetails> Handle(GetSessionQuery request, CancellationToken ct)
     {
         var session = PracticeOwnership.Session(request.SessionId, request.OwnerUserId, repository);
@@ -432,8 +583,9 @@ public sealed class SessionHandlers(IPracticeRepository repository, IPracticeGat
         }
         var question = repository.GetQuestion(request.QuestionId) ?? throw PracticeOwnership.NotFound();
         var score = await scorer.ScoreAsync(question, request.Answer, request.ResponseTimeMs, ct);
+        var quality = ResolveQuality(request.SelfRating, score);
         var answer = new PracticeAnswer(Guid.NewGuid(), question.QuestionId, request.IdempotencyKey, request.Answer.ToArray(), score.Correct, score.Similarity,
-            score.Quality, score.AwardedScore, request.ResponseTimeMs, request.AttemptNumber, score.JudgeVersion, DateTimeOffset.UtcNow)
+            quality, score.AwardedScore, request.ResponseTimeMs, request.AttemptNumber, score.JudgeVersion, DateTimeOffset.UtcNow)
         {
             GradingStatus = score.Status,
             Outcome = score.Outcome,
@@ -441,8 +593,71 @@ public sealed class SessionHandlers(IPracticeRepository repository, IPracticeGat
             Facets = score.Facets
         };
         repository.SaveSession(session with { Answers = session.Answers.Where(x => x.QuestionId != question.QuestionId).Append(answer).ToArray() });
-        return new(answer, false, score.Degraded);
+        ApplyToWrongQuestionRound(session, question.QuestionId, score.Correct == true);
+        return new(answer, false, score.Degraded)
+        {
+            Diff = BuildDiff(question, request.Answer),
+            Reveal = question.Kind == PracticeQuestionKind.Cloze ? ClozeQuestion.Read(question.Prompt) : null
+        };
     }
+    /// <summary>
+    /// 四档自评（§6.2）：答对时 hard/good/easy 映射到 3/4/5；答错时只允许 again 且质量不高于 2。
+    /// 自评缺省时完全沿用自动判分，老客户端的行为保持不变。
+    /// </summary>
+    private static int? ResolveQuality(string? selfRating, ScoreResult score)
+    {
+        if (string.IsNullOrWhiteSpace(selfRating)) return score.Quality;
+        var rating = SelfRatingRules.Parse(selfRating)
+            ?? throw new PracticeDomainException(400, "VALIDATION_ERROR", "selfRating 只能是 again、hard、good 或 easy。");
+        var correct = score.Correct == true;
+        if (!correct && rating != PracticeSelfRating.Again)
+            throw new PracticeDomainException(400, "VALIDATION_ERROR", "作答不正确时 selfRating 只能是 again。");
+        if (correct && rating == PracticeSelfRating.Again)
+            throw new PracticeDomainException(400, "VALIDATION_ERROR", "作答正确时 selfRating 不能是 again。");
+        return SelfRatingRules.QualityFor(rating, score.Quality);
+    }
+
+    /// <summary>字符级输入比对：只做展示，判分结果不依赖它。</summary>
+    private static AnswerDiff? BuildDiff(PracticeQuestion question, IReadOnlyList<string> answer)
+    {
+        if (question.Kind is not (PracticeQuestionKind.FillBlank or PracticeQuestionKind.TermDefinition or PracticeQuestionKind.Cloze)) return null;
+        if (question.CorrectAnswers.Count == 0) return null;
+        var characters = new List<AnswerDiffCharacter>();
+        var correct = 0; var wrong = 0; var missing = 0;
+        for (var index = 0; index < question.CorrectAnswers.Count; index++)
+        {
+            var actual = index < answer.Count ? answer[index] : string.Empty;
+            var diff = AnswerCharacterDiff.Compute(actual, question.CorrectAnswers[index]);
+            characters.AddRange(diff.Characters);
+            correct += diff.CorrectCount; wrong += diff.WrongCount; missing += diff.MissingCount;
+        }
+        return new AnswerDiff(characters, correct, wrong, missing);
+    }
+
+    /// <summary>错题轮：答对计数加一（两次出轮），答错清零。</summary>
+    private void ApplyToWrongQuestionRound(PracticeSession session, Guid questionId, bool correct)
+    {
+        if (session.WrongQuestionRoundId is not Guid roundId) return;
+        var round = repository.GetWrongQuestionRound(session.ProjectId, session.OwnerUserId);
+        if (round is null || round.RoundId != roundId) return;
+        var updated = WrongQuestionRules.Apply(round, questionId, correct);
+        if (updated is not null) repository.SaveWrongQuestionRound(updated);
+    }
+
+    /// <summary>跳过题目：跳过后同一知识点可以再次请求新会话。</summary>
+    public Task<PracticeSession> Handle(SkipQuestionCommand request, CancellationToken ct)
+    {
+        var session = PracticeOwnership.Session(request.SessionId, request.OwnerUserId, repository);
+        if (session.Status != PracticeSessionStatus.Active) throw new PracticeDomainException(409, "SESSION_NOT_ACTIVE", "会话当前不可作答。");
+        if (!session.QuestionIds.Contains(request.QuestionId)) throw PracticeOwnership.NotFound();
+        var skipped = session.SkippedQuestionIds.Contains(request.QuestionId)
+            ? session.SkippedQuestionIds
+            : session.SkippedQuestionIds.Append(request.QuestionId).ToArray();
+        var updated = session with { SkippedQuestionIds = skipped };
+        repository.SaveSession(updated);
+        return Task.FromResult(updated);
+    }
+
     public async Task<CompletionOutcome> Handle(CompleteSessionCommand request, CancellationToken ct)
     {
         var session = PracticeOwnership.Session(request.SessionId, request.OwnerUserId, repository);

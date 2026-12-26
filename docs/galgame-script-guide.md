@@ -485,3 +485,23 @@ scene-001 → scene-002 → scene-003 → scene-004
 |---|---|
 | `gen_packages.py` | 游戏包生成脚本，用 `uuid.uuid4()` 生成合法 UUID，集中管理剧情内容和干扰项 |
 | `validate_packages.py` | 校验脚本，复现 schema 1.0 全部结构规则和跨字段语义规则 |
+## §12 新增的可选字段
+
+游戏包仍然是 schema `1.0`。下列字段全部可选，缺省时**不写入**规范 JSON（因此历史包的 checksum 不变）。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `cg` | `[{ cgId, title?, assetId, condition? }]` | 包内可解锁的 CG。`condition` 用播放事实判定（`scene:{sceneId}`、`choice:{choiceId}`、`marker:{name}`，`&` 全满足、`|` 任一满足）。 |
+| `endings` | `[{ endingId, title, condition? }]` | 包内结局，解锁条件同上。 |
+| `hooks` | `string[]` | 只允许 `onSceneEnter` 与 `onChoice` 两类触发点，写法为 `hookName` 或 `hookName:actionId`。动作只允许内置三种：`showHint`、`setMarker`、`unlockCg`。不允许任意脚本。 |
+| `i18n` | `{ locale: { key: text } }` | 包级多语言。键格式为 `scene:{sceneId}:{dialogueIndex}` 或 `choice:{choiceId}`。 |
+| `author` / `sourceUrl` | `string` | 署名与来源，导入的社区包会被标记为「未审核」。 |
+| `unreviewed` | `boolean` | 社区包默认 `true`。 |
+
+导入的包默认**禁用钩子**，需用户在应用内显式确认后启用（`POST /api/v1/game-packages/{packageId}/hooks`）。
+
+## 携带与分享
+
+- 导出得到 `.galpack`（zip）：包含包内容、清单与内容哈希；导入时校验 schema 与哈希。
+- 携带进度的包导入需要显式确认覆盖。
+- 导入的包不得抢占他人已拥有的同名包（返回 `409 GALPACK_PACKAGE_ID_CONFLICT`）。

@@ -24,6 +24,8 @@ const StudyFlowPage = lazy(() => import('./pages/StudyFlowPage'))
 const PracticeProjectsPage = lazy(() => import('./pages/PracticeProjectsPage'))
 const PracticeProjectPage = lazy(() => import('./pages/PracticeProjectPage'))
 const PracticeSessionPage = lazy(() => import('./pages/PracticeSessionPage'))
+const ProjectOverviewPage = lazy(() => import('./pages/ProjectOverviewPage'))
+const GameGalleryPage = lazy(() => import('./pages/GameGalleryPage'))
 const SharedPracticePackagesPage = lazy(() => import('./pages/SharedPracticePackagesPage'))
 
 const routeDepth: Record<string, number> = {
@@ -60,6 +62,8 @@ const pageTitles: Record<string, string> = {
 
 function resolvePageTitle(pathname: string) {
   if (pathname.startsWith('/projects/') && pathname.endsWith('/story')) return '故事回响'
+  if (pathname.startsWith('/projects/') && pathname.endsWith('/overview')) return '总览与总结'
+  if (pathname.startsWith('/projects/') && pathname.endsWith('/gallery')) return '画廊'
   if (pathname.startsWith('/projects/')) return '研习册'
   if (pathname.startsWith('/practice/')) return '温习'
   return pageTitles[pathname] ?? '页面未找到'
@@ -156,6 +160,8 @@ function AnimatedRoutes() {
             <Route path="/projects" element={<Protected><PracticeProjectsPage /></Protected>} />
             <Route path="/projects/:projectId" element={<Protected><PracticeProjectPage /></Protected>} />
             <Route path="/projects/:projectId/story" element={<Protected><ReviewPage /></Protected>} />
+            <Route path="/projects/:projectId/overview" element={<Protected><ProjectOverviewPage /></Protected>} />
+            <Route path="/projects/:projectId/gallery" element={<Protected><GameGalleryPage /></Protected>} />
             <Route path="/shared-projects" element={<Protected><SharedPracticePackagesPage /></Protected>} />
             <Route path="/practice/:sessionId" element={<Protected><PracticeSessionPage /></Protected>} />
             <Route path="/materials" element={<Protected><StudyFlowPage /></Protected>} />

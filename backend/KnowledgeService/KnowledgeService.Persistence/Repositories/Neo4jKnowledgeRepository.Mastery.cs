@@ -106,7 +106,8 @@ public sealed partial class Neo4jKnowledgeRepository
         Guid idempotencyKey,
         string payloadChecksum,
         IReadOnlyList<MasteryState> updates,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<FsrsReviewLog>? reviewLogs = null)
     {
         ArgumentNullException.ThrowIfNull(updates);
         cancellationToken.ThrowIfCancellationRequested();
@@ -165,6 +166,10 @@ public sealed partial class Neo4jKnowledgeRepository
                     throw new MasteryConcurrencyException(
                         "至少一个知识点不属于计划，或掌握度版本已变化。");
                 }
+
+                await WriteReviewLogsAsync(
+                    transaction,
+                    reviewLogs ?? Array.Empty<FsrsReviewLog>());
 
                 await CompleteReceiptAndPlanAsync(
                     transaction,
@@ -332,7 +337,12 @@ public sealed partial class Neo4jKnowledgeRepository
                 mastery.nextReviewAt = $now,
                 mastery.lastReviewedAt = null,
                 mastery.reason = 'INITIAL',
-                mastery.version = 0
+                mastery.version = 0,
+                mastery.fsrsStability = null,
+                mastery.fsrsDifficulty = null,
+                mastery.fsrsState = null,
+                mastery.migratedFromSm2 = null,
+                mastery.scheduler = null
             WITH mastery, update
             WHERE mastery.version = update.expectedVersion
             SET mastery.userId = update.userId,
@@ -345,7 +355,12 @@ public sealed partial class Neo4jKnowledgeRepository
                 mastery.nextReviewAt = update.nextReviewAt,
                 mastery.lastReviewedAt = update.lastReviewedAt,
                 mastery.reason = update.reason,
-                mastery.version = mastery.version + 1
+                mastery.version = mastery.version + 1,
+                mastery.fsrsStability = update.fsrsStability,
+                mastery.fsrsDifficulty = update.fsrsDifficulty,
+                mastery.fsrsState = update.fsrsState,
+                mastery.migratedFromSm2 = update.migratedFromSm2,
+                mastery.scheduler = update.scheduler
             WITH mastery, update
             WHERE mastery.version = update.version
             RETURN count(*) AS updated

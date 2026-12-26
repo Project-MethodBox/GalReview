@@ -283,19 +283,28 @@ export async function requestRawJson<T>(path: string): Promise<T> {
   }
 }
 
-export async function requestBlob(path: string, retryAfterRefresh = true, accept = 'application/octet-stream', label = '文件'): Promise<Blob> {
+export async function requestBlob(
+  path: string,
+  retryAfterRefresh = true,
+  accept = 'application/octet-stream',
+  label = '文件',
+  init: RequestInit = {},
+): Promise<Blob> {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS)
   const headers = new Headers({
     Accept: accept,
     'X-Correlation-Id': createUuidV4(),
   })
+  // 二进制下载也可能带请求体（例如导出 .galpack 的 POST）；字符串体要自己声明 JSON。
+  if (typeof init.body === 'string') headers.set('Content-Type', 'application/json')
+  if (init.headers) new Headers(init.headers).forEach((value, key) => headers.set(key, value))
   authorizationHeaders(headers, true)
   try {
-    const response = await fetch(resolveUrl(path), withCredentials({ headers, signal: controller.signal }))
+    const response = await fetch(resolveUrl(path), withCredentials({ ...init, headers, signal: controller.signal }))
     if (response.status === 401 && retryAfterRefresh) {
       await refreshAccessToken()
-      return requestBlob(path, false, accept, label)
+      return requestBlob(path, false, accept, label, init)
     }
     if (!response.ok) {
       const bodyText = await response.text()

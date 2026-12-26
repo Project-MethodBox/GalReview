@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import AppShell from '../components/AppShell'
+import TodayPanel from '../components/TodayPanel'
 import { BookIcon, GraphIcon, MaterialsIcon, ReviewIcon } from '../components/icons'
 import { api } from '../lib/api'
 import { readProfile, saveProfile } from '../lib/session'
@@ -70,6 +71,8 @@ export default function HomePage() {
           <article><span>资料引用</span><strong>{projects.reduce((total, project) => total + project.materialIds.length, 0)}</strong></article>
           <article><span>最近温习</span><strong>{formatUpdatedAt(latestProject?.updatedAt)}</strong></article>
         </section>
+
+        <TodayPanel studyProjectId={latestProject?.projectId} />
 
         <section className="home-intelligence-flow" aria-labelledby="home-intelligence-title">
           <header>

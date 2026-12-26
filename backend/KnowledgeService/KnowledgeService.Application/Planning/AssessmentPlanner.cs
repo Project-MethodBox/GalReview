@@ -1,4 +1,5 @@
 using KnowledgeService.Application.Exceptions;
+using KnowledgeService.Application.Scheduling;
 using KnowledgeService.Domain.Common;
 using KnowledgeService.Domain.Graphs;
 using KnowledgeService.Domain.Mastery;
@@ -143,7 +144,12 @@ public sealed class AssessmentPlanner
                     supportedQuestions,
                     question is null
                         ? "PREREQUISITE_EVIDENCE_PATH"
-                        : "MAX_UNCOVERED_DEPENDENCY_GAIN");
+                        : "MAX_UNCOVERED_DEPENDENCY_GAIN",
+                    PreviewIntervalCalculator.Compute(
+                        question is not null,
+                        mastery.GetValueOrDefault(point.PointId),
+                        now,
+                        options.Scheduler));
             })
             .OrderByDescending(node => node.IsQuestionTarget)
             .ThenByDescending(node => node.Weight)
@@ -186,7 +192,11 @@ public sealed class AssessmentPlanner
             estimatedCoverage,
             KnowledgeAlgorithmVersions.AssessmentPlanner,
             createdAt,
-            expiresAt);
+            expiresAt,
+            options.Scheduler?.Scheduler ?? ReviewSchedulerSettings.SchedulerSm2,
+            options.Scheduler?.DesiredRetention ??
+                ReviewSchedulerSettings.DefaultDesiredRetention,
+            ReviewPlanSelection.SortByDue);
     }
 
     private static IReadOnlyDictionary<Guid, PathEvidence> BuildEvidence(

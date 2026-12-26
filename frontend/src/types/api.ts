@@ -1,4 +1,4 @@
-﻿export type Uuid = string
+export type Uuid = string
 export type DateTime = string
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
 
@@ -114,6 +114,7 @@ export interface ExtractedTextDocument {
   sourceMap: TextSourceSpan[]
   blocks: TextDocumentBlock[]
   createdAt: DateTime
+  updatedAt: DateTime
 }
 
 export interface IngestionJob {
@@ -265,6 +266,8 @@ export interface PlanNode {
   outsideRequestedChapters: boolean
   coversPointIds: Uuid[]
   supportsPointIds: Uuid[]
+  /** 四档评分预览间隔（天）；仅问题目标节点有值（方案 §6 / §14）。 */
+  previewIntervals?: ReviewPreviewIntervals | null
 }
 
 export interface PlanEdge {
@@ -294,6 +297,9 @@ export interface PlanGraph {
   totalWeight: number
   createdAt: DateTime
   expiresAt: DateTime
+  /** 本计划使用的调度器与目标保留率（方案 §6.1）。 */
+  scheduler?: SchedulerKind
+  desiredRetention?: number
 }
 
 export type GameStyle = 'CAMPUS' | 'FANTASY' | 'SCIENCE'
@@ -471,7 +477,7 @@ export interface WasmAdapter {
   dispose(): void
 }
 
-export type PracticeQuestionKind = 'SINGLE_CHOICE' | 'FILL_BLANK' | 'TRUE_FALSE' | 'TERM_DEFINITION' | 'ESSAY'
+export type PracticeQuestionKind = 'SINGLE_CHOICE' | 'FILL_BLANK' | 'TRUE_FALSE' | 'TERM_DEFINITION' | 'ESSAY' | 'CLOZE'
 export interface StudyProject {
   projectId: Uuid
   ownerUserId: Uuid
@@ -536,6 +542,10 @@ export interface PracticeAnswer {
     neutralProbability: number
     contradictionProbability: number
   }>
+  /** 字符级比对结果（方案 §7.2）；后端未就绪时为空，前端不显示 diff。 */
+  diff?: AnswerDiff | null
+  /** 挖空题与填空题的正确答案（仅作答后返回，用于回显原文）。 */
+  correctAnswers?: string[] | null
 }
 export interface PracticeSession {
   sessionId: Uuid
@@ -586,4 +596,314 @@ export interface SharedPracticePackage {
   sizeBytes: number
   downloadCount: number
   createdAt: DateTime
+}
+
+/* ===== 复习调度、连续性与证据链（方案 §6 / §8 / §9） ===== */
+
+export type SchedulerKind = 'sm2' | 'fsrs'
+
+export interface ReviewSchedulerSettings {
+  scheduler: SchedulerKind
+  desiredRetention: number
+  dailyNew: number
+  dailyReview: number
+  updatedAt: DateTime
+}
+
+export interface ReviewPreviewIntervals {
+  again: number
+  hard: number
+  good: number
+  easy: number
+}
+
+export interface ReviewCalendarDay {
+  date: string
+  answeredCount: number
+  overdueCount: number
+}
+
+export interface ReviewAdjustment {
+  pointId: Uuid
+  postponeDays: number
+  reason: string
+}
+
+export interface DailyTask {
+  id: string
+  title: string
+  done: boolean
+  target?: number
+  progress?: number
+}
+
+export interface StreakState {
+  currentDays: number
+  longestDays: number
+  lastActiveDate: DateTime | null
+  timezone: string
+  /** 本月是否还有冻结券可用（服务端返回布尔值）。 */
+  freezeAvailable: boolean
+  freezeUsedThisMonth: number
+  /** 计入统计的有效事件数（已按幂等键去重）。 */
+  countedEventCount: number
+  dailyTasks: DailyTask[]
+}
+
+export interface StageReportPeriod {
+  from: DateTime
+  to: DateTime
+  correctRate: number
+  dueCompletionRate: number
+  weakHubCount: number
+  weakPointIds: Uuid[]
+}
+
+export interface StageReport {
+  currentPeriod: StageReportPeriod
+  previousPeriod: StageReportPeriod
+}
+
+export interface ReviewInboxItem {
+  questionId: Uuid
+  prompt: string
+  kind: PracticeQuestionKind
+  status: string
+  evidenceWarning?: string | null
+  sourceHashStale?: boolean
+}
+
+export interface CoverageAuditEntry {
+  page: number | null
+  covered: boolean
+  reason: string | null
+}
+
+export interface CoverageAudit {
+  totalPages: number
+  coveredPages: number
+  entries: CoverageAuditEntry[]
+}
+
+export interface WrongQuestionRound {
+  roundId: string | null
+  remaining: number
+  limit: number
+  items: Array<{ questionId: Uuid; correctStreak: number }>
+}
+
+export interface GameGallery {
+  cg: Array<{ cgId: string; title: string | null; assetId: string; unlocked: boolean }>
+  endings: Array<{ endingId: string; title: string; unlocked: boolean }>
+}
+
+/* ===== 学习闭环与剧情回响（方案 §11 / §12） ===== */
+
+/** 提示阶梯的四个档位（方案 §11.1）。 */
+export type HintLevel = 'DIRECTION' | 'KEYWORD' | 'EXAMPLE' | 'ANSWER'
+
+export interface PracticeHint {
+  level: HintLevel
+  text: string
+  /** 提示是否已用尽（后端提前用完或已到最后一档）。 */
+  exhausted: boolean
+}
+
+/** 字符级比对的分段（方案 §7.2；只展示，不参与判分）。 */
+export type AnswerDiffKind = 'correct' | 'wrong' | 'missing'
+
+export interface AnswerDiffSegment {
+  text: string
+  kind: AnswerDiffKind
+}
+
+export interface AnswerDiff {
+  expected: string
+  actual: string
+  segments: AnswerDiffSegment[]
+}
+
+export interface TeachingBeat {
+  id: string
+  title: string
+  body: string
+}
+
+export interface TeachingSession {
+  sessionId: string
+  beats: TeachingBeat[]
+  selfTest: { questionId: string; prompt: string }
+}
+
+export interface TeachingQuestionDraft {
+  questionId: string
+  prompt: string
+  status: string
+}
+
+export interface ProjectOverviewSection {
+  id: string
+  title: string
+  summary: string
+  pointIds: string[]
+}
+
+export interface ProjectOverview {
+  title: string
+  summary: string
+  sections: ProjectOverviewSection[]
+}
+
+export interface ProjectSummaryPoint {
+  pointId: string
+  title: string
+  summary: string
+  masteryScore: number | null
+}
+
+export interface ProjectSummary {
+  points: ProjectSummaryPoint[]
+  mistakes: Array<{ pointId: string; title: string; reason: string }>
+  comparisons: Array<{ title: string; rows: Array<{ left: string; right: string }> }>
+  checklist: string[]
+}
+
+/* ===== 故事回响引擎（方案 §12.2 / §12.5–§12.10） ===== */
+
+/** 播放设置：与后端 PlaybackSettings 同形（字段名 PascalCase 由网关转换后保持一致）。 */
+export interface StoryPlaybackSettings {
+  textSpeedCps: number
+  typewriterEnabled: boolean
+  autoPlayEnabled: boolean
+  voiceVolume: number
+  forbidSkippingUnread: boolean
+  synthesizeNarration: boolean
+  autoPlayPauseMilliseconds: number
+}
+
+/** 存档槽：槽位编号 1..3，服务端为准。 */
+export interface StorySaveSlot {
+  slot: number
+  sceneId: string
+  sceneTitle: string
+  firstDialogueText: string
+  branchSummary?: string | null
+  score?: number
+  savedAt?: string | null
+}
+
+export interface StoryPlaybackProfile {
+  slots: StorySaveSlot[]
+  settings: StoryPlaybackSettings
+  slotCount: number
+}
+
+/** 章节选择（§12.5）：已读场景可回看，不计分。 */
+export interface StoryChapter {
+  sceneId: string
+  title: string | null
+  dialogueCount: number
+  read: boolean
+  replayable: boolean
+}
+
+/** 多语言完成度（§12.9）。 */
+export interface StoryLocaleCoverage {
+  locale: string
+  translatedKeys: number
+  totalKeys: number
+  completionPercent: number
+}
+
+export interface StoryPreviewLine {
+  index: number
+  speakerId: string
+  text: string
+  emotion?: string | null
+}
+
+export interface StoryPreviewChoice {
+  choiceId: string
+  text: string
+  nextSceneId: string | null
+}
+
+export interface StoryPreviewScene {
+  sceneId: string
+  title?: string | null
+  dialogue: StoryPreviewLine[]
+  choices: StoryPreviewChoice[]
+}
+
+/** 剧情包预览（§12.7）。 */
+export interface StoryPreview {
+  packageId: string
+  scenes: StoryPreviewScene[]
+  sceneCount: number
+  unreviewed: boolean
+  author?: string | null
+  sourceUrl?: string | null
+  hooksDeclaration?: string | null
+}
+
+export interface StoryPackageValidation {
+  valid: boolean
+  errors: Array<{ path: string; code: string; message: string }>
+}
+
+export interface StoryPackagePreview {
+  preview: StoryPreview
+  validation: StoryPackageValidation
+}
+
+/** 进度快照（§12.4）：服务端是解锁状态的唯一事实源。 */
+export interface StoryProgressSnapshot {
+  packageId: string
+  sceneId: string
+  dialogueIndex: number
+  readLines: string[]
+  visitedScenes: string[]
+  chosenChoices: string[]
+  markers: string[]
+  unlockedCgIds: string[]
+  unlockedEndingIds: string[]
+  hooksEnabled: boolean
+}
+
+export interface StoryProgressReport {
+  packageId: string
+  sceneId: string
+  dialogueIndex: number
+  readLines: string[]
+  markers: string[]
+  unlockedCgIds: string[]
+  unlockedEndingIds: string[]
+}
+
+/** 钩子启用确认（§12.8）：默认关闭，需要用户显式确认。 */
+export interface StoryHookActivation {
+  packageId: string
+  hooksEnabled: boolean
+  declaredHooks: string[]
+}
+
+/** 导入 .galpack 的结果（§12.6）。 */
+export interface GalPackImportResponse {
+  packageId: string
+  imported: boolean
+  unreviewed: boolean
+  hooksEnabled: boolean
+  progressImported: boolean
+  author?: string | null
+  sourceUrl?: string | null
+}
+
+export interface KnowledgeDemo {
+  pointId: string
+  title: string
+  definition: { title: string; body: string }
+  formula?: { title: string; rows: Array<{ label: string; value: string }> } | null
+  table?: { title: string; headers: string[]; rows: string[][] } | null
+  flow?: { title: string; steps: string[] } | null
+  selfTest?: { prompt: string; options: string[]; answerIndex: number } | null
 }

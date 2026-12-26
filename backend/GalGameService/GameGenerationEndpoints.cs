@@ -183,9 +183,12 @@ public static class GameGenerationEndpoints
                     }
 
                     ReportProgress(86);
+                    // §12.9：包级 i18n 提供了当前语言的译文时只合成当前语言。
                     var voiceResult = await voiceService.SynthesizeAsync(
                         package,
-                        ReportProgress);
+                        ReportProgress,
+                        CancellationToken.None,
+                        request.Locale);
                     package = voiceResult.Package;
                     ReportProgress(94);
                     var checksum = GamePackageValidator.ComputeChecksum(package);

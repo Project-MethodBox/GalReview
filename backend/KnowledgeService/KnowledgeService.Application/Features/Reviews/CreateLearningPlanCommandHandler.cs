@@ -39,10 +39,16 @@ public sealed class CreateLearningPlanCommandHandler
             graph.GraphId,
             request.OwnerUserId,
             cancellationToken);
+        var scheduler = graph.StudyProjectId is null
+            ? null
+            : await _repository.GetReviewSchedulerSettingsAsync(
+                graph.StudyProjectId.Value,
+                request.OwnerUserId,
+                cancellationToken);
         var plan = _planner.Create(
             graph,
             mastery,
-            request.Options,
+            request.Options with { Scheduler = scheduler },
             _clock.UtcNow);
         await _repository.SaveReviewPlanAsync(plan, cancellationToken);
         return plan;

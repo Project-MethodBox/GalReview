@@ -51,7 +51,8 @@ public sealed class GatewayClient(IHttpClientFactory clients, IConfiguration con
             durationSeconds = Math.Min(86400, Math.Max(0, session.Answers.Sum(x => x.ResponseTimeMs) / 1000)),
             answerResults = decidedAnswers.Select(answer => { var question = questions.Single(x => x.QuestionId == answer.QuestionId); return new {
                 attemptId = answer.AttemptId, questionId = answer.QuestionId, knowledgePointId = question.KnowledgePointId,
-                answerKind = question.Kind switch { PracticeQuestionKind.SingleChoice => "CHOICE", PracticeQuestionKind.FillBlank => "FILL_BLANK", PracticeQuestionKind.TrueFalse => "TRUE_FALSE", _ => "SHORT_ANSWER" },
+                answerKind = question.Kind switch { PracticeQuestionKind.SingleChoice => "CHOICE", PracticeQuestionKind.FillBlank => "FILL_BLANK", PracticeQuestionKind.TrueFalse => "TRUE_FALSE", PracticeQuestionKind.Cloze => "CLOZE", _ => "SHORT_ANSWER" },
+                kind = session.EvidenceKind,
                 correct = answer.Correct, quality = answer.Quality, responseTimeMs = answer.ResponseTimeMs, hintsUsed = 0,
                 attemptNumber = answer.AttemptNumber, occurredAt = answer.AnsweredAt }; }).ToArray() };
         using var request = Create(HttpMethod.Put, $"/internal/v1/review-evidence/{resultId:D}"); request.Content = JsonContent.Create(payload, options: _json);
@@ -66,8 +67,51 @@ public sealed class GatewayClient(IHttpClientFactory clients, IConfiguration con
         if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode, body, "读取资料规范化文本失败。");
         using var document = JsonDocument.Parse(body); var data = document.RootElement.GetProperty("data");
         return new MaterialText(data.GetProperty("materialId").GetGuid(), data.GetProperty("ownerUserId").GetGuid(), data.GetProperty("text").GetString() ?? string.Empty,
-            data.GetProperty("textChecksum").GetString() ?? string.Empty, data.GetProperty("sourceMapVersion").GetString() ?? "1");
+            data.GetProperty("textChecksum").GetString() ?? string.Empty, data.GetProperty("sourceMapVersion").GetString() ?? "1")
+        {
+            Spans = ReadSpans(data),
+            Blocks = ReadBlocks(data),
+            SourceFile = ReadOriginalFileName(data)
+        };
     }
+
+    /// <summary>解析资料来源片段：页码与来源标签是页级覆盖审计与引用页码的唯一依据。</summary>
+    private static IReadOnlyList<MaterialTextSpan> ReadSpans(JsonElement data)
+    {
+        if (!data.TryGetProperty("sourceMap", out var raw) || raw.ValueKind != JsonValueKind.Array) return [];
+        var spans = new List<MaterialTextSpan>();
+        foreach (var span in raw.EnumerateArray())
+        {
+            var start = span.TryGetProperty("startOffset", out var startValue) && startValue.TryGetInt64(out var startOffset) ? startOffset : 0;
+            var end = span.TryGetProperty("endOffset", out var endValue) && endValue.TryGetInt64(out var endOffset) ? endOffset : start;
+            var page = span.TryGetProperty("pageNumber", out var pageValue) && pageValue.ValueKind == JsonValueKind.Number && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : (int?)null;
+            var label = span.TryGetProperty("sourceLabel", out var labelValue) && labelValue.ValueKind == JsonValueKind.String ? labelValue.GetString() : null;
+            spans.Add(new(start, end, page, label));
+        }
+        return spans;
+    }
+
+    /// <summary>解析资料文档块：用于判断某页是纯图还是有文字层。</summary>
+    private static IReadOnlyList<MaterialTextBlock> ReadBlocks(JsonElement data)
+    {
+        if (!data.TryGetProperty("blocks", out var raw) || raw.ValueKind != JsonValueKind.Array) return [];
+        var blocks = new List<MaterialTextBlock>();
+        foreach (var block in raw.EnumerateArray())
+        {
+            var kind = block.TryGetProperty("kind", out var kindValue) && kindValue.ValueKind == JsonValueKind.String ? kindValue.GetString() ?? "PARAGRAPH" : "PARAGRAPH";
+            if (!block.TryGetProperty("source", out var source) || source.ValueKind != JsonValueKind.Object) continue;
+            var start = source.TryGetProperty("startOffset", out var startValue) && startValue.TryGetInt64(out var startOffset) ? startOffset : 0;
+            var end = source.TryGetProperty("endOffset", out var endValue) && endValue.TryGetInt64(out var endOffset) ? endOffset : start;
+            var page = source.TryGetProperty("pageNumber", out var pageValue) && pageValue.ValueKind == JsonValueKind.Number && pageValue.TryGetInt32(out var pageNumber) ? pageNumber : (int?)null;
+            blocks.Add(new(kind, start, end, page));
+        }
+        return blocks;
+    }
+
+    /// <summary>内部契约未提供原始文件名时返回 null，引用里退回用资料 id 作为来源标识。</summary>
+    private static string? ReadOriginalFileName(JsonElement data) =>
+        data.TryGetProperty("originalFileName", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
     public async Task<KnowledgeGraphScope> GetGraphScopeAsync(Guid graphId, Guid ownerUserId, CancellationToken ct)
     {
         using var request = Create(HttpMethod.Get, $"/internal/v1/knowledge-graphs/{graphId:D}/scope?ownerUserId={ownerUserId:D}");

@@ -1,3 +1,5 @@
+using KnowledgeService.Domain.Common;
+
 namespace KnowledgeService.Domain.Reviews;
 
 public sealed record ReviewResultReceipt(
@@ -5,4 +7,6 @@ public sealed record ReviewResultReceipt(
     Guid ReviewPlanId,
     bool Duplicate,
     IReadOnlyList<AppliedMasteryChange> Changes,
-    DateTimeOffset AppliedAt);
+    DateTimeOffset AppliedAt,
+    int IgnoredEvidenceCount = 0,
+    string AlgorithmVersion = KnowledgeAlgorithmVersions.Mastery);

@@ -48,6 +48,18 @@ internal static class Neo4jPropertyReader
             : defaultValue;
     }
 
+    public static int? NullableInt32(
+        IReadOnlyDictionary<string, object> properties,
+        string key)
+    {
+        if (!properties.TryGetValue(key, out var value) || value is null)
+        {
+            return null;
+        }
+
+        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+    }
+
     public static long Int64(
         IReadOnlyDictionary<string, object> properties,
         string key,
@@ -76,6 +88,30 @@ internal static class Neo4jPropertyReader
         return properties.TryGetValue(key, out var value) && value is not null
             ? Convert.ToBoolean(value, CultureInfo.InvariantCulture)
             : defaultValue;
+    }
+
+    public static double? NullableDouble(
+        IReadOnlyDictionary<string, object> properties,
+        string key)
+    {
+        if (!properties.TryGetValue(key, out var value) || value is null)
+        {
+            return null;
+        }
+
+        return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+    }
+
+    public static bool? NullableBoolean(
+        IReadOnlyDictionary<string, object> properties,
+        string key)
+    {
+        if (!properties.TryGetValue(key, out var value) || value is null)
+        {
+            return null;
+        }
+
+        return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
     }
 
     public static DateTimeOffset DateTimeOffset(

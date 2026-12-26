@@ -2283,3 +2283,66 @@ desktop `node --check`、前端 typecheck/build 全部通过。生产构建已�
 
 「本机绿」不等于「CI 绿」：当本机运行时比 CI 更新时，新内置的全局会掩盖测试对环境的隐式依赖。
 本次新增的故障注入用例还顺带抓出了两个真实的产品容错缺陷——这类用例的价值不止于覆盖。
+## 48. 2026-12-26 深度优化方案 S1–S8 迭代（本轮）
+
+### 48.1 本轮范围
+
+按《千知万理 · GalReview · 深度优化方案》§16 的实施路线推进 S1–S8 与 §14 UI。
+本节只写**实测**结果与**未测/未完成**范围；逐条验收结论见 `docs/module-validation.md`，
+歧义与解释性决策见 `docs/pending-questions.md`，模块级可追溯记录见 `docs/iteration-changelog.md`。
+
+### 48.2 实测
+
+| 目标 | 命令 | 结果 |
+|---|---|---|
+| KnowledgeService | `dotnet test backend/KnowledgeService/KnowledgeService.Tests/KnowledgeService.Tests.csproj --nologo` | **217 通过 / 0 失败**（上一轮 115；本轮新增 102 条：FSRS 26 + 掌握度路径 7 + 调度设置 19 + 证据 kind 4 + 连续天数 46） |
+| PracticeService | `dotnet test backend/PracticeService/PracticeService.Tests/PracticeService.Tests.csproj --nologo` | **143 通过 / 0 失败**（上一轮 68；本轮新增 75 条：S2/S4 48 条 + S5 判分内核 27 条） |
+| GalGameService | `dotnet test backend/GalGameService/Tests/GalGame.GalGameService.Tests.csproj --nologo` | **460 通过 / 0 失败**（上一轮 367；本轮新增 93 条：故事引擎 88 条 + 集成加固 5 条） |
+| Gateway | `cd gateway && npm test` | **241 通过 / 0 失败**（上一轮 230；新增 11 条 MCP 用例） |
+| Frontend 单元 | `cd frontend && npm test` | **76 通过 / 0 失败**（15 个测试文件；上一轮 28；本轮新增 48 条：日历纯计算 5 + 挖空 5 + diff 5 + 高亮 3 + 提示阶梯 5 + 作答信号 5 + 错题轮 6 + ICS + 播放状态 9 等） |
+| Frontend 类型与构建 | `cd frontend && npm run typecheck && npm run build` | 通过（tsc 无错误；Vite 构建成功，Wiki 15 页） |
+| 前端 E2E | `cd frontend && npx playwright test` | **22 通过 / 0 失败**（桌面 1280×720 + 移动 375×667 双视口；含既有 main-flows 6 + smoke 4 与本轮 scheduler-switch 2 + learning-loop 3 + story-playback 2） |
+| 一次性自检 | `pwsh ./scripts/verify-iteration.ps1` | **11 项全通过**（后端 3 服务构建 + 测试 + Gateway 构建 + 测试 + 前端 typecheck / 单测 / 构建） |
+| FSRS 对拍 | `FsrsSchedulerTests.Parity_sweep_matches_the_python_reference_for_all_forty_cases` | **40 组 / 120 个断言点，最大 |Δ间隔| = 0.000000 天**，ΔS/ΔD = 0；迁移金样 10 条全一致 |
+
+### 48.3 集成阶段修正（独立审计发现）
+
+| 编号 | 问题 | 修正 |
+|---|---|---|
+| B1 | 连续天数的日志查询按时间**正序**取前 N 条，日志量超过 20 000 条时只拿到最旧的一段，当前连续天数被静默算成 0 | 改为倒序取最近的 N 条（`Neo4jKnowledgeRepository.Streaks.cs`） |
+| B2 | Mongo 进度上报整文档替换，会把播放档案（3 个存档槽 + 设置）一并抹掉 | 改为 `UpdateOne` 局部更新，`ProfileJson` 只在显式保存档案时写 |
+| I3 | 契约声明的 `countedEventCount` 没有落到响应里 | `StreakView` 补字段并投影，前端类型同步 |
+| I7(a) | 进度上报接受任意 `cgId` / `endingId`，可解锁包内不存在的条目 | 服务端按包内容校验 `sceneId` / `dialogueIndex` / `cgId` / `endingId`，越界返回 `400 VALIDATION_ERROR`（新增 5 条回归用例） |
+| m2 | 契约声称 zip 防护拒绝盘符与符号链接，实现只拒绝 `/`、`..`、`\\` | 补盘符与符号链接条目的显式拒绝 |
+| m3 | 前端把 `freezeAvailable` 当数字渲染，后端返回布尔 → 「冻结券」永远空白 | 前端类型改为 `boolean`，渲染改为「可用 / 暂无」 |
+| m2/I2/m7 | 契约与实现不一致：状态码 422 vs 400、`DailyTask.id` 取值、`§0.2` 未收录 `game_story_progress` | 契约按实现对齐（400 + 404 STUDY_PROJECT_NOT_FOUND），§0.2 补集合说明 |
+| 兼容 | 新增的 7 个游戏包可选字段若一律写入规范 JSON，历史包 checksum 会全部变化 | 改为「缺省即不写入」（`WhenWritingNull` / `WhenWritingDefault`），历史包 checksum 不变 |
+| 信封 | 画廊端点返回裸对象，绕过统一成功信封（契约 §2.3） | 改回 `ApiSuccess.Create(...)`，前端统一解包 |
+
+### 48.4 未测 / 未完成（不得按「已通过」理解）
+
+1. **与上游 `ts-fsrs` 的实机对拍未执行**：本机无外网。对拍基线是仓库内独立 Python 实现
+   （`scripts/fsrs-reference/fsrs_reference.py`），与上游的一致性未验证 → P-01。
+2. **FSRS-5 未评估**：当前 profile 用 FSRS-4.5 方程 → P-02。
+3. **§8.3「同一天」仍按 UTC 日切分**，与连续天数的用户时区口径不一致 → P-32。
+4. **§16 的「e2e 切换册级调度」只做到前端层**（Playwright，mock API）与处理器级用例；
+   没有针对真实 KnowledgeService 的 HTTP 轮询级 e2e（本机无离线可用的 Mvc.Testing 包）。
+5. **§16 S7 的「播放器 e2e」已补**：`frontend/e2e/story-playback.spec.ts` 2 例 × 双视口 = 4 通过
+   （回跳不撤销计分、回到选择点重答记额外作答、存档槽写读、画廊解锁/剪影、预览与导出）。
+   仍存的缺口：WASM 运行时内部指针不会随回跳回退（协议无回退指令）→ P-40；
+   播放器侧真实音频预载/卸载未实现 → P-41。
+6. **Cross-CoVe 三评审多数票未实现**（离线无法真调模型），开关默认关。
+7. **S6 的后端接口（提示阶梯、讲一讲、总览/总结、计划导出 PDF、知识演示）未落地**：
+   前端已按契约实现全部交互与降级提示（未就绪时显示明确中文提示，不静默失败），
+   但**后端补齐前这些能力实际不可用**；ICS 导出不依赖后端（前端生成，已实测）。
+8. **待复核 Inbox 的前端面板未做**（后端批量接受/驳回接口已就绪）。
+8. **§12.10 的播放器侧音频预载/卸载未接线**（服务端只提供映射与预算模型）。
+9. **真实 MiMo TTS 与 DeepSeek 叙事调用未实测**（需外网与密钥）；离线走测试替身。
+10. **真实 Neo4j / MongoDB 未连库观测**：B1、B2 均为代码级可证的缺陷，修复后同样未连库验证。
+11. **Playwright 未跑浏览器端全部既有用例**（本机只跑了新增的 `scheduler-switch.spec.ts`）。
+12. **未做覆盖率门槛**：仓库 CI 没有覆盖率采集配置，本轮以「新增代码全部有单测 + 既有测试全绿」替代 → P-13。
+
+### 48.5 本轮未引入的第三方依赖
+
+`git diff -- '*.csproj' 'frontend/package.json' 'gateway/package.json'` 为空：本轮**没有**新增任何
+NuGet / npm 依赖（AGENTS.md 人审条款第 5 条）。新增能力一律用 BCL 与既有依赖实现。

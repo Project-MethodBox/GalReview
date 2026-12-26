@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Primitives;
@@ -70,7 +71,11 @@ public sealed record GamePackageManifest(
 // §7.3 游戏包 schema 1.0
 // ============================================================================
 
-/// <summary>完整游戏包（GET /api/v1/game-packages/{packageId}/content 响应）</summary>
+/// <summary>
+/// 完整游戏包（GET /api/v1/game-packages/{packageId}/content 响应）。
+/// §12 新增字段全部可选且向后兼容：旧包（没有 cg/endings/hooks/i18n 等字段）依然合法，
+/// schemaVersion 仍然是 "1.0"，不做破坏性升级。
+/// </summary>
 public sealed record GamePackage(
     string SchemaVersion,
     Guid PackageId,
@@ -79,7 +84,16 @@ public sealed record GamePackage(
     string SnapshotVersion,
     string EntrySceneId,
     Scene[] Scenes,
-    AssetRef[] Assets);
+    AssetRef[] Assets,
+    // §12 新增字段一律「缺省即不写入」：旧包（没有这些字段）的规范 JSON 与改动前逐字节一致，
+    // 因此历史包的 checksum 不变（破坏性变更红线，见 AGENTS.md 人审条款第 1 条）。
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cg[]? Cg = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Ending[]? Endings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Hooks = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, Dictionary<string, string>>? I18n = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Author = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Unreviewed = false);
 
 /// <summary>场景</summary>
 public sealed record Scene(
@@ -120,6 +134,75 @@ public enum AssetType { BACKGROUND, CHARACTER, AUDIO, OTHER }
 
 /// <summary>资源引用</summary>
 public sealed record AssetRef(string AssetId, AssetType? Type, string Uri);
+
+/// <summary>CG（事件画面）声明；condition 为空表示只能由进度接口显式解锁。</summary>
+public sealed record Cg(string CgId, string? Title, string AssetId, string? Condition);
+
+/// <summary>结局声明；标题必填，画廊直接展示。</summary>
+public sealed record Ending(string EndingId, string Title, string? Condition);
+
+// ============================================================================
+// §12 S7 故事回响引擎：端点契约
+// ============================================================================
+
+/// <summary>POST /api/v1/game-packages/{packageId}/progress 请求体</summary>
+public sealed record StoryProgressRequest(
+    string SceneId,
+    int DialogueIndex,
+    string? CgId = null,
+    string? EndingId = null,
+    string? Marker = null,
+    string? ChoiceId = null);
+
+/// <summary>POST /api/v1/game-packages/exports 请求体</summary>
+public sealed record GalPackExportRequest(
+    Guid PackageId,
+    bool IncludeProgress = false,
+    JsonElement? Rubric = null);
+
+/// <summary>POST /api/v1/game-packages/imports 响应体</summary>
+public sealed record GalPackImportResponse(
+    Guid PackageId,
+    bool Imported,
+    bool Unreviewed,
+    bool HooksEnabled,
+    bool ProgressImported,
+    string? Author,
+    string? SourceUrl);
+
+/// <summary>轻编辑：一次文本修改</summary>
+public sealed record StoryTextEditRequest(
+    string SceneId,
+    int? DialogueIndex = null,
+    string? ChoiceId = null,
+    string Text = "");
+
+/// <summary>POST /api/v1/game-packages/{packageId}/preview 请求体</summary>
+public sealed record StoryPreviewEditRequest(StoryTextEditRequest[] Edits);
+
+/// <summary>POST /api/v1/game-packages/{packageId}/hooks 请求体</summary>
+public sealed record StoryHookActivationRequest(bool Enabled);
+
+/// <summary>POST /api/v1/game-packages/{packageId}/voice/retry 请求体</summary>
+public sealed record StoryVoiceRetryRequest(
+    string SceneId,
+    int DialogueIndex,
+    bool IncludeNarration = false,
+    string? Locale = null);
+
+/// <summary>存档槽写入请求</summary>
+public sealed record StorySaveSlotRequest(
+    int Slot,
+    string SceneId,
+    string? SceneTitle = null,
+    string? FirstDialogueText = null,
+    string? BranchSummary = null,
+    double Score = 0);
+
+/// <summary>PUT /api/v1/game-packages/{packageId}/playback 请求体</summary>
+public sealed record StoryPlaybackProfileRequest(
+    StorySaveSlotRequest[]? Slots = null,
+    PlaybackSettings? Settings = null);
 
 /// <summary>Package-scoped synthesized dialogue audio stored outside the JSON package.</summary>
 public sealed record GameAudioAsset(

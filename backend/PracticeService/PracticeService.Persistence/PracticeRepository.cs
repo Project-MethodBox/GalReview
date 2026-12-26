@@ -13,6 +13,8 @@ public sealed class InMemoryPracticeRepository : IPracticeRepository
     private readonly Dictionary<Guid, PracticeSession> _sessions = [];
     private readonly Dictionary<Guid, ExamPaper> _papers = [];
     private readonly Dictionary<Guid, PracticeJob> _jobs = [];
+    private readonly Dictionary<Guid, WrongQuestionRound> _rounds = [];
+    private readonly Dictionary<(Guid ProjectId, Guid KnowledgePointId), KnowledgePointReview> _reviews = [];
     public StudyProject CreateProject(StudyProject x) { lock (_gate) { _projects.Add(x.ProjectId, x); return x; } }
     public StudyProject? GetProject(Guid id) { lock (_gate) return _projects.GetValueOrDefault(id); }
     public IReadOnlyList<StudyProject> ListProjects(Guid owner) { lock (_gate) return _projects.Values.Where(x => x.OwnerUserId == owner).OrderByDescending(x => x.UpdatedAt).ToArray(); }
@@ -30,6 +32,11 @@ public sealed class InMemoryPracticeRepository : IPracticeRepository
     public PracticeJob? GetJob(Guid id) { lock (_gate) return _jobs.GetValueOrDefault(id); }
     public PracticeJob? FindJob(Guid owner, Guid project, Guid key) { lock (_gate) return _jobs.Values.FirstOrDefault(x => x.OwnerUserId == owner && x.ProjectId == project && x.IdempotencyKey == key); }
     public void SaveJob(PracticeJob x) { lock (_gate) _jobs[x.JobId] = x; }
+    public IReadOnlyList<PracticeSession> ListSessions(Guid projectId) { lock (_gate) return _sessions.Values.Where(x => x.ProjectId == projectId).OrderBy(x => x.CreatedAt).ToArray(); }
+    public WrongQuestionRound? GetWrongQuestionRound(Guid projectId, Guid ownerUserId) { lock (_gate) return _rounds.Values.FirstOrDefault(x => x.ProjectId == projectId && x.OwnerUserId == ownerUserId); }
+    public void SaveWrongQuestionRound(WrongQuestionRound round) { lock (_gate) _rounds[round.RoundId] = round; }
+    public KnowledgePointReview? GetKnowledgePointReview(Guid projectId, Guid knowledgePointId) { lock (_gate) return _reviews.Values.FirstOrDefault(x => x.ProjectId == projectId && x.KnowledgePointId == knowledgePointId); }
+    public void SaveKnowledgePointReview(KnowledgePointReview review) { lock (_gate) _reviews[(review.ProjectId, review.KnowledgePointId)] = review; }
 }
 
 public sealed class MongoPracticeRepository : IPracticeRepository
@@ -39,6 +46,8 @@ public sealed class MongoPracticeRepository : IPracticeRepository
     private readonly IMongoCollection<PracticeSession> _sessions;
     private readonly IMongoCollection<ExamPaper> _papers;
     private readonly IMongoCollection<PracticeJob> _jobs;
+    private readonly IMongoCollection<WrongQuestionRound> _rounds;
+    private readonly IMongoCollection<KnowledgePointReview> _reviews;
     public MongoPracticeRepository(IConfiguration configuration)
     {
         MongoMappings.EnsureRegistered();
@@ -47,6 +56,8 @@ public sealed class MongoPracticeRepository : IPracticeRepository
         _projects = db.GetCollection<StudyProject>("projects"); _questions = db.GetCollection<PracticeQuestion>("questions");
         _sessions = db.GetCollection<PracticeSession>("sessions"); _papers = db.GetCollection<ExamPaper>("exam_papers");
         _jobs = db.GetCollection<PracticeJob>("jobs");
+        _rounds = db.GetCollection<WrongQuestionRound>("wrong_question_rounds");
+        _reviews = db.GetCollection<KnowledgePointReview>("knowledge_point_reviews");
         _projects.Indexes.CreateOne(new CreateIndexModel<StudyProject>(Builders<StudyProject>.IndexKeys.Ascending(x => x.OwnerUserId).Descending(x => x.UpdatedAt)));
         _questions.Indexes.CreateOne(new CreateIndexModel<PracticeQuestion>(Builders<PracticeQuestion>.IndexKeys.Ascending(x => x.ProjectId).Ascending(x => x.Status)));
         _sessions.Indexes.CreateOne(new CreateIndexModel<PracticeSession>(Builders<PracticeSession>.IndexKeys.Ascending(x => x.OwnerUserId).Descending(x => x.CreatedAt)));
@@ -69,6 +80,14 @@ public sealed class MongoPracticeRepository : IPracticeRepository
     public PracticeJob? GetJob(Guid id) => _jobs.Find(x => x.JobId == id).FirstOrDefault();
     public PracticeJob? FindJob(Guid owner, Guid project, Guid key) => _jobs.Find(x => x.OwnerUserId == owner && x.ProjectId == project && x.IdempotencyKey == key).FirstOrDefault();
     public void SaveJob(PracticeJob x) => Replace(_jobs, y => y.JobId == x.JobId, x);
+    public IReadOnlyList<PracticeSession> ListSessions(Guid projectId) => _sessions.Find(x => x.ProjectId == projectId).SortBy(x => x.CreatedAt).ToList();
+    public WrongQuestionRound? GetWrongQuestionRound(Guid projectId, Guid ownerUserId) =>
+        _rounds.Find(x => x.ProjectId == projectId && x.OwnerUserId == ownerUserId).FirstOrDefault();
+    public void SaveWrongQuestionRound(WrongQuestionRound round) => Replace(_rounds, y => y.RoundId == round.RoundId, round);
+    public KnowledgePointReview? GetKnowledgePointReview(Guid projectId, Guid knowledgePointId) =>
+        _reviews.Find(x => x.ProjectId == projectId && x.KnowledgePointId == knowledgePointId).FirstOrDefault();
+    public void SaveKnowledgePointReview(KnowledgePointReview review) =>
+        Replace(_reviews, y => y.ProjectId == review.ProjectId && y.KnowledgePointId == review.KnowledgePointId, review);
     private static void Replace<T>(IMongoCollection<T> collection, System.Linq.Expressions.Expression<Func<T, bool>> filter, T value)
     {
         var result = collection.ReplaceOne(filter, value);

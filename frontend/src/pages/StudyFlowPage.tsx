@@ -1,8 +1,9 @@
 ﻿import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import AppShell, { PageHeader } from '../components/AppShell'
 import LoadingIndicator from '../components/LoadingIndicator'
 import { api, ApiClientError } from '../lib/api'
+import { splitHighlight } from '../lib/highlight'
 import { pollUntil } from '../lib/poll'
 import { readWorkflow, resetWorkflow, updateWorkflow } from '../lib/workflow'
 import type { ExtractedTextDocument, IngestionJob, Material } from '../types/api'
@@ -41,6 +42,10 @@ export default function StudyFlowPage() {
   const [preview, setPreview] = useState<ExtractedTextDocument>()
   const [previewName, setPreviewName] = useState('')
   const [previewBusy, setPreviewBusy] = useState(false)
+  // 「回看原段落」（方案 §7.3）：从答题页带着资料与引用片段跳过来，自动打开并高亮。
+  const [searchParams] = useSearchParams()
+  const focusMaterialId = searchParams.get('materialId') || ''
+  const highlightText = searchParams.get('highlight') || ''
 
   useEffect(() => {
     void api.getAllMaterials().then(setMaterials).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : '资料列表读取失败。'))
@@ -130,6 +135,13 @@ export default function StudyFlowPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : '资料删除失败。') } finally { setBusy(false) }
   }
 
+  // 自动打开被指定的资料文本，等用户从「回看原段落」跳进来时直接看到引用片段。
+  useEffect(() => {
+    if (!focusMaterialId || !materials.length || preview) return
+    const target = materials.find((item) => item.materialId === focusMaterialId)
+    if (target) void openTextPreview(target)
+  }, [focusMaterialId, materials, preview])
+
   async function openTextPreview(item: Material) {
     setPreviewBusy(true)
     setError('')
@@ -181,7 +193,7 @@ export default function StudyFlowPage() {
         {preview ? <div className="preview-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(undefined) }}>
           <section className="text-preview" role="dialog" aria-modal="true" aria-labelledby="text-preview-title">
             <header><div><span>提取文本</span><h2 id="text-preview-title">{previewName}</h2><p>{preview.textLength.toLocaleString('zh-CN')} 字符 · {preview.parserVersion}</p></div><button type="button" aria-label="关闭文本预览" onClick={() => setPreview(undefined)}>关闭</button></header>
-            <pre>{preview.text}</pre>
+            <pre>{splitHighlight(preview.text, highlightText).map((segment, index) => (segment.hit ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>))}</pre>
           </section>
         </div> : null}
       </main>

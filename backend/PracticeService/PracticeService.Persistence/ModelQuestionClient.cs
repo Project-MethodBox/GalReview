@@ -20,7 +20,9 @@ internal sealed class ModelQuestionClient(IHttpClientFactory clients, IConfigura
 
     internal async Task<GeneratedChunk> GenerateChunkAsync(SourceChunk chunk, QuestionGenerationInput input, CancellationToken cancellationToken)
     {
-        var allowedKinds = (input.Kinds.Count == 0 ? ReciteQuestionGenerator.ClassicKinds : input.Kinds).Select(kind => kind.ToString()).ToArray();
+        // 挖空题只由确定性抽取生成：模型不产出挖空题，避免出现第二种挖空写法。
+        var allowedKinds = (input.Kinds.Count == 0 ? ReciteQuestionGenerator.ClassicKinds : input.Kinds)
+            .Where(kind => kind != PracticeQuestionKind.Cloze).Select(kind => kind.ToString()).ToArray();
         var points = chunk.Points.Select(point => new { pointId = point.KnowledgePointId, point.Title, point.Summary, point.Tags }).ToArray();
         var system = "你是农学、社会科学与人文类复习资料的题库编辑。只处理事实、概念、关系、比较、步骤和论述，不生成计算题、公式推导或复杂理工题。先从原文识别可独立作答的答案原子，再据此写题。不得补充原文没有的信息。输出严格 JSON。";
         var user = JsonSerializer.Serialize(new

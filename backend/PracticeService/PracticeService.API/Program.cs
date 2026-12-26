@@ -75,13 +75,41 @@ app.MapPatch("/api/v1/practice-questions/{questionId:guid}", async (Guid questio
 app.MapDelete("/api/v1/practice-questions/{questionId:guid}", async (Guid questionId, HttpContext c, ISender sender, CancellationToken ct) =>
 { await sender.Send(new DeleteQuestionCommand(RequestIdentity.RequireUser(c, gatewayKey), questionId), ct); return Results.NoContent(); });
 
+// 待复核 Inbox（§9.5）：自动成题先进待复核，接受后才进入正式题库。
+app.MapGet("/api/v1/practice-projects/{projectId:guid}/review-inbox", async (Guid projectId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new ListReviewInboxQuery(RequestIdentity.RequireUser(c, gatewayKey), projectId), ct), c.TraceIdentifier)));
+app.MapPost("/api/v1/practice-projects/{projectId:guid}/review-inbox/{questionId:guid}/accept", async (Guid projectId, Guid questionId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new AcceptReviewQuestionCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId, questionId), ct), c.TraceIdentifier)));
+app.MapPost("/api/v1/practice-projects/{projectId:guid}/review-inbox/{questionId:guid}/reject", async (Guid projectId, Guid questionId, RejectReviewQuestionRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new RejectReviewQuestionCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId, questionId, request.Reason), ct), c.TraceIdentifier)));
+app.MapPost("/api/v1/practice-projects/{projectId:guid}/review-inbox/batch", async (Guid projectId, BatchReviewDecisionRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new BatchReviewDecisionCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId, request.Action, request.QuestionIds, request.Reason), ct), c.TraceIdentifier)));
+
+// 覆盖审计（§9.7）：每页是否被至少一个知识点引用，未覆盖页给出原因。
+app.MapGet("/api/v1/practice-projects/{projectId:guid}/coverage-audit", async (Guid projectId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new CoverageAuditQuery(RequestIdentity.RequireUser(c, gatewayKey), projectId), ct), c.TraceIdentifier)));
+
+// 错题轮（§7.6）：每轮最多 20 题，连续答对两次出轮。
+app.MapGet("/api/v1/practice-projects/{projectId:guid}/wrong-question-rounds/current", async (Guid projectId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new GetWrongQuestionRoundQuery(RequestIdentity.RequireUser(c, gatewayKey), projectId), ct), c.TraceIdentifier)));
+app.MapPost("/api/v1/practice-projects/{projectId:guid}/wrong-question-rounds", async (Guid projectId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new StartWrongQuestionRoundCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId), ct), c.TraceIdentifier)));
+
+// 笔记复习（§7.3）：回看原段落、自评与改笔记。
+app.MapGet("/api/v1/practice-projects/{projectId:guid}/knowledge-points/{knowledgePointId:guid}/source-passage", async (Guid projectId, Guid knowledgePointId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new GetSourcePassageQuery(RequestIdentity.RequireUser(c, gatewayKey), projectId, knowledgePointId), ct), c.TraceIdentifier)));
+app.MapPost("/api/v1/practice-projects/{projectId:guid}/knowledge-points/{knowledgePointId:guid}/review-rating", async (Guid projectId, Guid knowledgePointId, RateKnowledgePointRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new RateKnowledgePointCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId, knowledgePointId, request.Rating), ct), c.TraceIdentifier)));
+app.MapPut("/api/v1/practice-projects/{projectId:guid}/knowledge-points/{knowledgePointId:guid}/note", async (Guid projectId, Guid knowledgePointId, UpdateKnowledgePointNoteRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new UpdateKnowledgePointNoteCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId, knowledgePointId, request.Note), ct), c.TraceIdentifier)));
+
 app.MapPost("/api/v1/practice-projects/{projectId:guid}/question-generations", async (Guid projectId, GenerateQuestionsRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
 {
     if (!request.IdempotencyKey.HasValue)
         throw new PracticeDomainException(400, "VALIDATION_ERROR", "idempotencyKey 必填。");
     var result = await sender.Send(new GenerateQuestionsCommand(RequestIdentity.RequireUser(c, gatewayKey), projectId,
         request.IdempotencyKey.Value, request.ReviewPlanId, request.SnapshotVersion, request.Kinds ?? [], request.TargetCount,
-        request.GeneratorVersion ?? "recite-question-v2"), ct);
+        request.GeneratorVersion ?? "recite-question-v2", request.IncludeCombination ?? false), ct);
     return Results.Json(ApiSuccess.Create(result, c.TraceIdentifier), statusCode: 202);
 });
 app.MapGet("/api/v1/question-generation-jobs/{jobId:guid}", async (Guid jobId, HttpContext c, ISender sender, CancellationToken ct) =>
@@ -137,17 +165,21 @@ app.MapPost("/api/v1/practice-projects/{projectId:guid}/exam-papers", async (Gui
 app.MapPost("/api/v1/practice-sessions", async (CreatePracticeSessionRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
 {
     var result = await sender.Send(new CreateSessionCommand(RequestIdentity.RequireUser(c, gatewayKey), request.ProjectId, request.Mode, request.ReviewPlanId, request.SnapshotVersion,
-        request.ExamPaperId, request.QuestionCount ?? 20, request.Kinds ?? [], request.DurationSeconds, request.Seed), ct);
-    return Results.Json(ApiSuccess.Create(SessionResponse.From(result), c.TraceIdentifier), statusCode: 201);
+        request.ExamPaperId, request.QuestionCount ?? 20, request.Kinds ?? [], request.DurationSeconds, request.Seed, request.KnowledgePointId), ct);
+    return Results.Json(ApiSuccess.Create(SessionResponse.From(result), c.TraceIdentifier, new { duplicate = result.Duplicate }),
+        statusCode: result.Duplicate ? 200 : 201);
 });
 app.MapGet("/api/v1/practice-sessions/{sessionId:guid}", async (Guid sessionId, HttpContext c, ISender sender, CancellationToken ct) =>
     Results.Ok(ApiSuccess.Create(SessionResponse.From(await sender.Send(new GetSessionQuery(RequestIdentity.RequireUser(c, gatewayKey), sessionId), ct)), c.TraceIdentifier)));
 app.MapPut("/api/v1/practice-sessions/{sessionId:guid}/answers/{questionId:guid}", async (Guid sessionId, Guid questionId, SaveAnswerRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
 {
     if (request.Answer is null || !request.ResponseTimeMs.HasValue || !request.AttemptNumber.HasValue || !request.IdempotencyKey.HasValue) throw new PracticeDomainException(400, "VALIDATION_ERROR", "答案字段均为必填。");
-    var result = await sender.Send(new SaveAnswerCommand(RequestIdentity.RequireUser(c, gatewayKey), sessionId, questionId, request.Answer, request.ResponseTimeMs.Value, request.AttemptNumber.Value, request.IdempotencyKey.Value), ct);
-    return Results.Ok(ApiSuccess.Create(result.Answer, c.TraceIdentifier, new { duplicate = result.Duplicate, degraded = result.Degraded }));
+    var result = await sender.Send(new SaveAnswerCommand(RequestIdentity.RequireUser(c, gatewayKey), sessionId, questionId, request.Answer, request.ResponseTimeMs.Value, request.AttemptNumber.Value, request.IdempotencyKey.Value, request.SelfRating), ct);
+    return Results.Ok(ApiSuccess.Create(result.Answer, c.TraceIdentifier,
+        new { duplicate = result.Duplicate, degraded = result.Degraded, diff = result.Diff, reveal = result.Reveal }));
 });
+app.MapPost("/api/v1/practice-sessions/{sessionId:guid}/questions/{questionId:guid}/skip", async (Guid sessionId, Guid questionId, HttpContext c, ISender sender, CancellationToken ct) =>
+    Results.Ok(ApiSuccess.Create(await sender.Send(new SkipQuestionCommand(RequestIdentity.RequireUser(c, gatewayKey), sessionId, questionId), ct), c.TraceIdentifier)));
 app.MapPost("/api/v1/practice-sessions/{sessionId:guid}/completion", async (Guid sessionId, CompleteSessionRequest request, HttpContext c, ISender sender, CancellationToken ct) =>
 {
     if (!request.IdempotencyKey.HasValue) throw new PracticeDomainException(400, "VALIDATION_ERROR", "idempotencyKey 必填。");

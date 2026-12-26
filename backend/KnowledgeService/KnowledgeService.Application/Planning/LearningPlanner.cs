@@ -1,4 +1,5 @@
 using KnowledgeService.Application.Exceptions;
+using KnowledgeService.Application.Scheduling;
 using KnowledgeService.Domain.Common;
 using KnowledgeService.Domain.Graphs;
 using KnowledgeService.Domain.Mastery;
@@ -88,12 +89,43 @@ public sealed class LearningPlanner
                 requestedChapterSet,
                 selection.Bundles,
                 mastery,
-                normalizedWeights))
+                normalizedWeights,
+                options.Scheduler,
+                now))
             .OrderByDescending(node => node.IsQuestionTarget)
             .ThenByDescending(node => node.Weight)
             .ThenBy(node => pointById[node.PointId].Ordinal)
             .ThenBy(node => node.PointId)
             .ToArray();
+
+        var scheduler = options.Scheduler;
+        var sort = string.IsNullOrWhiteSpace(options.Sort)
+            ? ReviewPlanSelection.SortByDue
+            : options.Sort;
+        if (scheduler?.UsesFsrs == true)
+        {
+            (nodes, selectedPointIds) = ApplyFsrsSelection(
+                nodes,
+                selectedPointIds,
+                mastery,
+                scheduler,
+                sort,
+                now,
+                requestedChapterSet,
+                pointById,
+                globalPriorities);
+            selectedTargetIds = nodes
+                .Where(node => node.IsQuestionTarget)
+                .Select(node => node.PointId)
+                .ToHashSet();
+        }
+        else if (!string.Equals(
+                     sort,
+                     ReviewPlanSelection.SortByDue,
+                     StringComparison.OrdinalIgnoreCase))
+        {
+            nodes = OrderBySort(nodes, mastery, sort, pointById);
+        }
 
         var totalRisk = Math.Max(riskByTarget.Values.Sum(), 1e-12);
         var selectedRisk = selectedTargetIds.Sum(
@@ -131,7 +163,11 @@ public sealed class LearningPlanner
             estimatedCoverage,
             KnowledgeAlgorithmVersions.LearningPlanner,
             createdAt,
-            expiresAt);
+            expiresAt,
+            scheduler?.Scheduler ?? ReviewSchedulerSettings.SchedulerSm2,
+            scheduler?.DesiredRetention ??
+                ReviewSchedulerSettings.DefaultDesiredRetention,
+            sort);
     }
 
     private static IReadOnlyDictionary<Guid, double> BuildGlobalPriorities(
@@ -297,7 +333,9 @@ public sealed class LearningPlanner
         IReadOnlySet<Guid> requestedChapterIds,
         IReadOnlyList<PathBundle> selectedBundles,
         IReadOnlyDictionary<Guid, MasteryState> mastery,
-        IReadOnlyDictionary<Guid, double> normalizedWeights)
+        IReadOnlyDictionary<Guid, double> normalizedWeights,
+        ReviewSchedulerSettings? scheduler,
+        DateTimeOffset now)
     {
         var bundleSupports = selectedBundles
             .Where(bundle =>
@@ -362,7 +400,143 @@ public sealed class LearningPlanner
                 .ToArray(),
             isTarget
                 ? "REQUESTED_CHAPTER_FORGETTING_RISK"
-                : "MAX_PRODUCT_PREREQUISITE_PATH");
+                : "MAX_PRODUCT_PREREQUISITE_PATH",
+            PreviewIntervalCalculator.Compute(
+                isTarget,
+                mastery.GetValueOrDefault(point.PointId),
+                now,
+                scheduler));
+    }
+
+    /// <summary>
+    /// FSRS 项目：到期集合按可提取性排序，并按每日预算截断。
+    /// 被截断的知识点自然顺延到次日（它们仍然处于到期状态）。
+    /// </summary>
+    private static (PlanNode[] Nodes, HashSet<Guid> PointIds) ApplyFsrsSelection(
+        PlanNode[] nodes,
+        HashSet<Guid> pointIds,
+        IReadOnlyDictionary<Guid, MasteryState> mastery,
+        ReviewSchedulerSettings scheduler,
+        string sort,
+        DateTimeOffset now,
+        IReadOnlySet<Guid> requestedChapterIds,
+        IReadOnlyDictionary<Guid, KnowledgePoint> pointById,
+        IReadOnlyDictionary<Guid, double> globalPriorities)
+    {
+        var candidates = nodes
+            .Where(node => node.IsQuestionTarget)
+            .Select(node =>
+            {
+                var state = mastery.GetValueOrDefault(node.PointId);
+                var isNew = state is null ||
+                    (state.LastReviewedAt is null && state.Repetitions == 0);
+                var isDue = state is not null &&
+                    !isNew &&
+                    state.NextReviewAt <= now;
+                return new ReviewCandidate(
+                    node.PointId,
+                    isNew,
+                    isDue,
+                    PreviewIntervalCalculator.Retrievability(state, now),
+                    PreviewIntervalCalculator.Difficulty(state),
+                    state?.Lapses ?? 0,
+                    node.DependencyDepth);
+            })
+            .ToArray();
+
+        var selection = ReviewPlanSelection.Select(
+            candidates,
+            scheduler,
+            sort);
+        var keep = selection.Due.Concat(selection.New).ToHashSet();
+        if (nodes.All(node =>
+                node.IsQuestionTarget && !keep.Contains(node.PointId)))
+        {
+            // 预算把题目全挤掉了：保留原计划，不要产出空复习集。
+            return (nodes, pointIds);
+        }
+
+        var keptIds = nodes
+            .Where(node =>
+                !node.IsQuestionTarget || keep.Contains(node.PointId))
+            .Select(node => node.PointId)
+            .ToHashSet();
+        var outside = keptIds
+            .Where(pointId =>
+                !requestedChapterIds.Contains(pointById[pointId].ChapterId))
+            .ToHashSet();
+        var weights = PlanWeightNormalizer.Normalize(
+            keptIds.ToDictionary(
+                pointId => pointId,
+                pointId => globalPriorities.GetValueOrDefault(pointId)),
+            outside);
+        var ordered = OrderNodes(
+            nodes
+                .Where(node => keptIds.Contains(node.PointId))
+                .Select(node => node with { Weight = weights[node.PointId] }),
+            selection,
+            pointById);
+        return (ordered, keptIds);
+    }
+
+    private static PlanNode[] OrderNodes(
+        IEnumerable<PlanNode> nodes,
+        ReviewSelection selection,
+        IReadOnlyDictionary<Guid, KnowledgePoint> pointById)
+    {
+        var byId = nodes.ToDictionary(node => node.PointId);
+        var ordered = new List<PlanNode>();
+        var used = new HashSet<Guid>();
+        foreach (var pointId in selection.Due.Concat(selection.New))
+        {
+            if (byId.TryGetValue(pointId, out var node) && used.Add(pointId))
+            {
+                ordered.Add(node);
+            }
+        }
+
+        ordered.AddRange(nodes
+            .Where(node => !used.Contains(node.PointId))
+            .OrderByDescending(node => node.IsQuestionTarget)
+            .ThenByDescending(node => node.Weight)
+            .ThenBy(node => pointById[node.PointId].Ordinal)
+            .ThenBy(node => node.PointId));
+        return ordered.ToArray();
+    }
+
+    /// <summary>
+    /// SM-2 项目的非默认排序：按最难先或按先修。
+    /// </summary>
+    private static PlanNode[] OrderBySort(
+        PlanNode[] nodes,
+        IReadOnlyDictionary<Guid, MasteryState> mastery,
+        string sort,
+        IReadOnlyDictionary<Guid, KnowledgePoint> pointById)
+    {
+        var hardest = string.Equals(
+            sort,
+            ReviewPlanSelection.SortByHardest,
+            StringComparison.OrdinalIgnoreCase);
+        IOrderedEnumerable<PlanNode> Order(IEnumerable<PlanNode> source) =>
+            hardest
+                ? source
+                    .OrderByDescending(node =>
+                        mastery.GetValueOrDefault(node.PointId)?.Lapses ?? 0)
+                    .ThenByDescending(node =>
+                        PreviewIntervalCalculator.Difficulty(
+                            mastery.GetValueOrDefault(node.PointId)))
+                    .ThenByDescending(node => node.Weight)
+                    .ThenBy(node => pointById[node.PointId].Ordinal)
+                    .ThenBy(node => node.PointId)
+                : source
+                    .OrderBy(node => node.DependencyDepth)
+                    .ThenByDescending(node => node.Weight)
+                    .ThenBy(node => pointById[node.PointId].Ordinal)
+                    .ThenBy(node => node.PointId);
+
+        return Order(nodes.Where(node => node.IsQuestionTarget))
+            .Concat(Order(nodes.Where(node => !node.IsQuestionTarget)))
+            .ToArray();
     }
 
     private static IReadOnlyList<Guid> ResolveChapters(
@@ -396,7 +570,8 @@ public sealed class LearningPlanner
     {
         if (options.ChapterIds.Count is < 1 or > 100 ||
             options.MaximumPoints is < 1 or > 1000 ||
-            options.MaximumDependencyDepth is < 0 or > 8)
+            options.MaximumDependencyDepth is < 0 or > 8 ||
+            !ReviewPlanSelection.IsKnownSort(options.Sort))
         {
             throw new KnowledgeServiceException(
                 400,

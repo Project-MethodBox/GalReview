@@ -9,10 +9,12 @@ import { handleCreditsRequired } from '../lib/credits'
 import { pollUntil } from '../lib/poll'
 import { errorMessage } from '../lib/errorMessage'
 import { createUuidV4 } from '../lib/uuid'
+import { autoAdvanceDelayMs, matchStoryKey } from '../lib/storyPlayback'
 import { clearCompletedReview, readWorkflow, updateWorkflow } from '../lib/workflow'
 import { fixedMockSceneBackgrounds, gameGenerationPollTimeoutMs, preloadBackground } from '../lib/storyAssets'
 import type {
   Difficulty,
+  GameChoice,
   GameGenerationJob,
   GamePackage,
   GameStyle,
@@ -22,9 +24,11 @@ import type {
 import { useGameRuntime } from './review/useGameRuntime'
 import { useStoryProgress } from './review/useStoryProgress'
 import { useDialogueTyping } from './review/useDialogueTyping'
+import { useStoryPlayback } from './review/useStoryPlayback'
 import { useAudioStage } from './review/useAudioStage'
 import { createShellSession, generationError, isSessionResumable } from './review/helpers'
 import GameStage from './review/GameStage'
+import StoryControls from './review/StoryControls'
 import ResultPanel from './review/ResultPanel'
 import SetupPanel, { type GenerationCostHint } from './review/SetupPanel'
 
@@ -58,7 +62,8 @@ export default function ReviewPage() {
     setProgress,
   })
   const gameplayActive = Boolean(story.scene && story.gamePackage && isSessionResumable(story.session) && runtime.adapterVersion && !story.result && !story.shellCompleted)
-  const dialogue = useDialogueTyping(story.sceneId, story.scene, Boolean(story.choiceFeedback))
+  const playback = useStoryPlayback(story.gamePackage?.packageId)
+  const dialogue = useDialogueTyping(story.sceneId, story.scene, Boolean(story.choiceFeedback), playback.cps)
   const audio = useAudioStage({
     gameplayActive,
     adapterVersion: runtime.adapterVersion,
@@ -80,6 +85,120 @@ export default function ReviewPage() {
     })
     return () => { active = false }
   }, [])
+
+  // 记录读过的对白：对话日志与「快进只跳过已读」都靠这份记录。
+  useEffect(() => {
+    playback.recordLine(story.scene, dialogue.dialogueIndex)
+  }, [playback.recordLine, story.scene, dialogue.dialogueIndex])
+
+  // 服务端进度是「已读」的权威来源：读一次快照，把已读行补进播放器的已读集合。
+  useEffect(() => {
+    const packageId = story.gamePackage?.packageId
+    if (!packageId) return
+    let active = true
+    void api.getGameProgress(packageId)
+      .then((snapshot) => { if (active) playback.seedReadLines(snapshot.readLines ?? []) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [story.gamePackage?.packageId, playback.seedReadLines])
+
+  // 播放位置变化即上报进度：服务端据此解锁 CG 与结局（§12.4）。
+  useEffect(() => {
+    if (!story.scene) return
+    reportProgress()
+  }, [story.scene, dialogue.dialogueIndex, story.gamePackage?.packageId])
+
+  /** 选择分支：先记一个选择点快照，再交给故事引擎处理。 */
+  function handleChoose(choice: GameChoice) {
+    playback.markChoicePoint({
+      position: { sceneId: story.sceneId, dialogueIndex: dialogue.dialogueIndex },
+      branchStack: playback.branchStack,
+      answeredQuestionIds: story.attempt.answers.map((answer) => answer.questionId),
+      visitedSceneIds: story.visitedSceneIds,
+    })
+    playback.pushBranch(choice.choiceId)
+    reportProgress({ choiceId: choice.choiceId })
+    void story.choose(choice)
+  }
+
+  /**
+   * 上报播放进度（方案 §12.4）：服务端进度表是 CG / 结局解锁的唯一事实源，
+   * 不上报就永远解锁不了画廊里的条目。
+   */
+  function reportProgress(extra: { choiceId?: string } = {}) {
+    const packageId = story.gamePackage?.packageId
+    if (!packageId || !story.scene) return
+    void api.postGameProgress(packageId, {
+      sceneId: story.scene.sceneId,
+      dialogueIndex: dialogue.dialogueIndex,
+      ...extra,
+    }).catch(() => undefined)
+  }
+
+  /** 章节回看（§12.5）：已读场景可以直接跳回去，不计分。 */
+  function openChapter(sceneId: string) {
+    story.jumpToScene(sceneId)
+    dialogue.goTo(0)
+  }
+
+  /** 回到上一句：只回退播放位置，已经发生的计分不变。 */
+  function rewindLine() {
+    if (!story.scene) return
+    const previous = playback.stepBack({ sceneId: story.sceneId, dialogueIndex: dialogue.dialogueIndex }, story.scene.dialogue.length)
+    if (previous) dialogue.goTo(previous.dialogueIndex)
+  }
+
+  /** 回到上一个选择点：恢复当时的分支栈，那道题回到未答状态。 */
+  function rewindToChoice() {
+    const rewound = playback.stepBackToChoice()
+    if (!rewound) return
+    story.restoreSnapshot(rewound.snapshot)
+    playback.restoreBranchStack(rewound.snapshot.branchStack)
+    dialogue.goTo(rewound.snapshot.position.dialogueIndex)
+  }
+
+  /** 快进：只跳过已读的行。 */
+  function fastForward() {
+    if (!story.scene) return
+    const target = playback.fastForwardTarget(story.scene, dialogue.dialogueIndex)
+    if (target !== null) dialogue.goTo(target)
+  }
+
+  function loadSlot(slot: number) {
+    const saved = playback.loadSlot(slot)
+    if (!saved) return
+    story.jumpToScene(saved.sceneId)
+    dialogue.goTo(0)
+  }
+
+  // 自动播放：等这句读完（或语音播完）再翻下一句；出现选项时停下来等用户。
+  useEffect(() => {
+    if (!playback.autoPlay || !story.scene || story.choiceFeedback) return
+    if (dialogue.dialogueTyping || dialogue.dialogueCompleted) return
+    const delay = autoAdvanceDelayMs({ textLength: dialogue.currentDialogue?.text.length ?? 0, cps: playback.cps })
+    const timer = window.setTimeout(() => dialogue.advanceDialogue(), delay)
+    return () => window.clearTimeout(timer)
+  }, [playback.autoPlay, playback.cps, story.scene, story.choiceFeedback, dialogue.dialogueTyping, dialogue.dialogueCompleted, dialogue.currentDialogue, dialogue.advanceDialogue])
+
+  // 键盘全操作（方案 §12.3）：空格下一句、数字选选项、H 历史、Esc 菜单。
+  useEffect(() => {
+    if (!gameplayActive) return
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const action = matchStoryKey(event.key, story.scene?.choices.length ?? 0)
+      if (!action) return
+      event.preventDefault()
+      if (action.type === 'advance') dialogue.advanceDialogue()
+      else if (action.type === 'choose') {
+        const choice = story.scene?.choices[action.index]
+        if (choice) handleChoose(choice)
+      } else if (action.type === 'history') playback.setHistoryOpen((value) => !value)
+      else playback.setSettingsOpen((value) => !value)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [gameplayActive, story.scene, dialogue.advanceDialogue])
 
   async function attachRuntime(manifest: RuntimeManifest, pack: GamePackage, reviewSession: ReviewSession) {
     await runtime.loadRuntimeFor(manifest, pack, reviewSession)
@@ -238,6 +357,8 @@ export default function ReviewPage() {
 
   const [costHint, setCostHint] = useState<GenerationCostHint | null>(null)
   const showSetup = !story.gamePackage || !isSessionResumable(story.session) || !runtime.adapterRef.current
+  // 场景单独取一份常量：JSX 里的回调要访问它，TS 只能在常量上保留收窄。
+  const scene = story.scene
 
   // P3-4.2 生成前预估：让用户在点「生成并开始」前看到最多会冻结多少 credits。
   // 预估与实际预授权同源（同一后端函数）；任何一步失败都静默不展示，绝不阻塞生成。
@@ -298,10 +419,11 @@ export default function ReviewPage() {
           onResumeRuntime={() => void resumeRuntime()}
           costHint={costHint}
         />
-      ) : story.scene ? (
+      ) : scene ? (
+        <>
         <GameStage
           stageRef={gameStageRef}
-          scene={story.scene}
+          scene={scene}
           backgroundsReady={backgroundsReady}
           busy={busy}
           visitedCount={story.visitedSceneIds.length}
@@ -321,10 +443,36 @@ export default function ReviewPage() {
           dialogueCompleted={dialogue.dialogueCompleted}
           dialogueScrollRef={dialogue.dialogueScrollRef}
           onAdvanceDialogue={dialogue.advanceDialogue}
-          onChoose={(choice) => void story.choose(choice)}
+          onChoose={handleChoose}
           onContinueFeedback={() => void story.continueAfterFeedback()}
           onFinishScene={() => void story.finishCurrentScene()}
+          canRewindLine={dialogue.dialogueIndex > 0}
+          onRewindLine={rewindLine}
+          canRewindChoice={playback.snapshots.length > 0}
+          onRewindChoice={rewindToChoice}
         />
+        <StoryControls
+          packageId={story.gamePackage?.packageId}
+          log={playback.log}
+          slots={playback.slots}
+          autoPlay={playback.autoPlay}
+          cps={playback.cps}
+          historyOpen={playback.historyOpen}
+          settingsOpen={playback.settingsOpen}
+          sceneTitle={scene.title || scene.sceneId}
+          currentSceneId={scene.sceneId}
+          currentDialogueIndex={dialogue.dialogueIndex}
+          onToggleHistory={() => playback.setHistoryOpen((value) => !value)}
+          onToggleAuto={() => playback.setAutoPlay((value) => !value)}
+          onFastForward={fastForward}
+          onSave={(slot) => playback.saveSlot(slot, scene)}
+          onLoad={loadSlot}
+          onCpsChange={(value) => playback.setCps(value)}
+          onToggleSettings={() => playback.setSettingsOpen((value) => !value)}
+          onOpenGallery={() => navigate(`/projects/${projectId}/gallery`)}
+          onOpenChapter={openChapter}
+        />
+        </>
       ) : <section className="workspace-card"><h2>场景不存在</h2><p>游戏包没有找到当前场景，请重新生成。</p></section>}
 
       {busy && showSetup && !error

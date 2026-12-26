@@ -18,6 +18,12 @@ interface GameStageProps {
   onToggleVoice(): void
   onEndReview(): void
   onToggleFullscreen(): void
+  /** 回到上一句：只回退播放位置，不撤销计分（方案 §12.1）。 */
+  canRewindLine: boolean
+  onRewindLine(): void
+  /** 回到上一个选择点：恢复当时的分支栈与作答状态。 */
+  canRewindChoice: boolean
+  onRewindChoice(): void
   choiceFeedback: ChoiceFeedback | undefined
   currentDialogue: GameScene['dialogue'][number] | undefined
   typedDialogue: string
@@ -43,6 +49,10 @@ export default function GameStage({
   onToggleVoice,
   onEndReview,
   onToggleFullscreen,
+  canRewindLine,
+  onRewindLine,
+  canRewindChoice,
+  onRewindChoice,
   choiceFeedback,
   currentDialogue,
   typedDialogue,
@@ -59,6 +69,8 @@ export default function GameStage({
       {!backgroundsReady ? <LoadingIndicator className="game-stage__background-loading" label="场景加载中…" /> : null}
       <div className="game-stage__meta"><span>{metaLabel}</span><span>{visitedCount} 个场景已访问</span></div>
       <div className="game-stage__actions">
+        <button className="game-stage__rewind" type="button" disabled={busy || !canRewindLine} data-testid="story-rewind-line" onClick={onRewindLine}>回到上一句</button>
+        <button className="game-stage__rewind" type="button" disabled={busy || !canRewindChoice} data-testid="story-rewind-choice" onClick={onRewindChoice}>回到上一个选择点</button>
         <button className="game-stage__end" type="button" disabled={busy} onClick={onEndReview}>结束复习</button>
         {hasVoiceAssets ? <button
           className={`game-stage__voice${voicePlaying ? ' is-playing' : ''}`}

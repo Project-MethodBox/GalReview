@@ -55,6 +55,8 @@ builder.Services.AddSingleton(gatewayTrustOptions);
 builder.Services.AddSingleton<IDriver>(_ =>
     Neo4jDriverFactory.Create(neo4jOptions));
 builder.Services.AddSingleton<IKnowledgeRepository, Neo4jKnowledgeRepository>();
+// 连续天数、每日任务与阶段报告的读路径（独立接口，不扩 IKnowledgeRepository）
+builder.Services.AddSingleton<IStreakRepository, Neo4jKnowledgeRepository>();
 builder.Services.AddHttpClient<IMaterialTextClient, GatewayMaterialTextClient>();
 builder.Services.AddHttpClient<IStudyProjectScopeClient, GatewayStudyProjectScopeClient>();
 
@@ -67,6 +69,8 @@ builder.Services.AddSingleton<MasteryEvidenceUpdater>();
 
 builder.Services.AddSingleton<IGraphBuildQueue, GraphBuildQueue>();
 builder.Services.AddHostedService<Neo4jSchemaInitializer>();
+// 连续天数相关的自有索引（ReviewLog / StreakSettings）
+builder.Services.AddHostedService<Neo4jStreakSchemaHostedService>();
 builder.Services.AddHostedService<GraphBuildWorker>();
 // 重启会清空内存队列：把上一次运行遗留的 Queued/Running 任务重新排队，
 // 否则它们的状态永远停在 RUNNING（详见 GraphBuildRecoveryService）
@@ -87,6 +91,9 @@ app.MapHealthEndpoints();
 app.MapGraphBuildEndpoints();
 app.MapKnowledgeGraphEndpoints();
 app.MapReviewPlanEndpoints();
+app.MapStreakEndpoints();
+// 复习调度设置、改期与复习日历（方案 §6.1 / §6.6 / §7.4）
+app.MapReviewSchedulerEndpoints();
 
 app.Run();
 

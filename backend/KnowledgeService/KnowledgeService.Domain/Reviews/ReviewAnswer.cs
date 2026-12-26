@@ -12,4 +12,5 @@ public sealed record ReviewAnswer(
     long? ResponseTimeMilliseconds = null,
     int HintsUsed = 0,
     int AttemptNumber = 1,
-    DateTimeOffset? OccurredAt = null);
+    DateTimeOffset? OccurredAt = null,
+    string? Kind = null);

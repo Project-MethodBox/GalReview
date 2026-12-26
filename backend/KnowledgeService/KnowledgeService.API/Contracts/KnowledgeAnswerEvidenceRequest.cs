@@ -10,4 +10,5 @@ public sealed record KnowledgeAnswerEvidenceRequest(
     long? ResponseTimeMs,
     int? HintsUsed,
     int? AttemptNumber,
-    DateTimeOffset? OccurredAt);
+    DateTimeOffset? OccurredAt,
+    string? Kind = null);

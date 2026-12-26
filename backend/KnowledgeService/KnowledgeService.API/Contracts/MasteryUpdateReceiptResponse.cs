@@ -24,7 +24,7 @@ public sealed record MasteryUpdateReceiptResponse(
                 .Distinct()
                 .ToArray(),
             receipt.Changes,
-            0,
-            KnowledgeAlgorithmVersions.Mastery,
+            receipt.IgnoredEvidenceCount,
+            receipt.AlgorithmVersion,
             receipt.AppliedAt);
 }

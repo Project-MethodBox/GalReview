@@ -168,8 +168,78 @@ internal static class Neo4jDomainMapper
                 properties,
                 "lastReviewedAt"),
             Neo4jPropertyReader.String(properties, "reason", "INITIAL"),
-            Neo4jPropertyReader.Int64(properties, "version"));
+            Neo4jPropertyReader.Int64(properties, "version"),
+            Neo4jPropertyReader.NullableDouble(properties, "fsrsStability"),
+            Neo4jPropertyReader.NullableDouble(properties, "fsrsDifficulty"),
+            Neo4jPropertyReader.NullableString(properties, "fsrsState"),
+            Neo4jPropertyReader.NullableBoolean(properties, "migratedFromSm2"),
+            Neo4jPropertyReader.NullableString(properties, "scheduler"));
     }
+
+    /// <summary>
+    /// 研习册级调度设置的只读投影。
+    /// </summary>
+    public static ReviewSchedulerSettings ReviewSchedulerSettings(INode node)
+    {
+        var properties = node.Properties;
+        return new ReviewSchedulerSettings(
+            Neo4jPropertyReader.Guid(properties, "studyProjectId"),
+            Neo4jPropertyReader.Guid(properties, "ownerUserId"),
+            Neo4jPropertyReader.String(
+                properties,
+                "scheduler",
+                "sm2"),
+            Neo4jPropertyReader.Double(
+                properties,
+                "desiredRetention",
+                0.9),
+            Neo4jPropertyReader.Int32(properties, "dailyNew", 10),
+            Neo4jPropertyReader.Int32(properties, "dailyReview", 50),
+            Neo4jPropertyReader.DateTimeOffset(properties, "updatedAt"),
+            Neo4jPropertyReader.NullableInt32(properties, "fastAnswerSeconds"));
+    }
+
+    /// <summary>
+    /// 复习日志的只读投影。due 表示“这次事件所面对的到期日”，
+    /// 改期日志里则是改期后的新到期日。
+    /// </summary>
+    public static FsrsReviewLog ReviewLog(INode node)
+    {
+        var properties = node.Properties;
+        return new FsrsReviewLog(
+            Neo4jPropertyReader.NullableInt32(properties, "rating"),
+            Neo4jPropertyReader.Double(properties, "stability"),
+            Neo4jPropertyReader.Double(properties, "difficulty"),
+            ParseFsrsState(
+                Neo4jPropertyReader.String(properties, "state", "Review")),
+            Neo4jPropertyReader.DateTimeOffset(properties, "due"),
+            Neo4jPropertyReader.NullableDateTimeOffset(properties, "lastReview"),
+            Neo4jPropertyReader.Double(properties, "elapsedDays"),
+            Neo4jPropertyReader.Double(properties, "retrievability"),
+            Neo4jPropertyReader.Double(properties, "intervalDays"),
+            Neo4jPropertyReader.Double(
+                properties,
+                "desiredRetention",
+                0.9),
+            Neo4jPropertyReader.Boolean(properties, "migrated"),
+            Neo4jPropertyReader.Boolean(properties, "scheduledAdjust"),
+            Neo4jPropertyReader.String(properties, "reason", ""),
+            Neo4jPropertyReader.String(properties, "kind", "review"),
+            Neo4jPropertyReader.String(properties, "reviewLogId", ""),
+            Neo4jPropertyReader.NullableGuid(properties, "userId") ?? Guid.Empty,
+            Neo4jPropertyReader.NullableGuid(properties, "pointId") ?? Guid.Empty,
+            Neo4jPropertyReader.NullableGuid(properties, "graphId") ?? Guid.Empty,
+            Neo4jPropertyReader.NullableGuid(properties, "studyProjectId") ??
+                Guid.Empty,
+            Neo4jPropertyReader.NullableGuid(properties, "planId") ?? Guid.Empty,
+            Neo4jPropertyReader.NullableDateTimeOffset(properties, "createdAt"),
+            Neo4jPropertyReader.NullableString(properties, "planPurpose"));
+    }
+
+    private static FsrsCardState ParseFsrsState(string state) =>
+        Enum.TryParse<FsrsCardState>(state, true, out var parsed)
+            ? parsed
+            : FsrsCardState.Review;
 
     public static ReviewPlanGraph ReviewPlan(
         INode plan,
@@ -197,7 +267,10 @@ internal static class Neo4jDomainMapper
             Neo4jPropertyReader.Double(properties, "estimatedCoverage"),
             Neo4jPropertyReader.String(properties, "algorithmVersion"),
             Neo4jPropertyReader.DateTimeOffset(properties, "createdAt"),
-            Neo4jPropertyReader.DateTimeOffset(properties, "expiresAt"));
+            Neo4jPropertyReader.DateTimeOffset(properties, "expiresAt"),
+            Neo4jPropertyReader.String(properties, "scheduler", "sm2"),
+            Neo4jPropertyReader.Double(properties, "desiredRetention", 0.9),
+            Neo4jPropertyReader.String(properties, "sort", "due"));
     }
 
     public static PlanNode PlanNode(INode node)
@@ -218,7 +291,26 @@ internal static class Neo4jDomainMapper
             Neo4jPropertyReader.Int32(properties, "dependencyDepth"),
             Neo4jPropertyReader.GuidList(properties, "coversPointIds"),
             Neo4jPropertyReader.GuidList(properties, "supportsPointIds"),
-            Neo4jPropertyReader.String(properties, "reason"));
+            Neo4jPropertyReader.String(properties, "reason"),
+            ReadPreviewIntervals(properties));
+    }
+
+    /// <summary>
+    /// 间隔预览是派生数据：四个值缺一即视为没有预览。
+    /// </summary>
+    private static PreviewIntervals? ReadPreviewIntervals(
+        IReadOnlyDictionary<string, object> properties)
+    {
+        var again = Neo4jPropertyReader.NullableDouble(properties, "previewAgain");
+        var hard = Neo4jPropertyReader.NullableDouble(properties, "previewHard");
+        var good = Neo4jPropertyReader.NullableDouble(properties, "previewGood");
+        var easy = Neo4jPropertyReader.NullableDouble(properties, "previewEasy");
+        if (again is null || hard is null || good is null || easy is null)
+        {
+            return null;
+        }
+
+        return new PreviewIntervals(again.Value, hard.Value, good.Value, easy.Value);
     }
 
     public static PlanEdge PlanEdge(IRelationship relationship)

@@ -13,4 +13,5 @@ public sealed record PlanNode(
     int DependencyDepth,
     IReadOnlyList<Guid> CoversPointIds,
     IReadOnlyList<Guid> SupportsPointIds,
-    string Reason);
+    string Reason,
+    PreviewIntervals? PreviewIntervals = null);

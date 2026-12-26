@@ -16,6 +16,7 @@ import { createCookieAuthBridge, createRefreshTokenBodyParser } from './middlewa
 import { createRateLimiters } from './middleware/rateLimiter.js';
 import { errorHandlerMiddleware, notFoundHandler } from './middleware/errorHandler.js';
 import { createProxyForRoute } from './proxy/createProxy.js';
+import { createMcpRouter } from './mcp/server.js';
 import { bodyLimitForRequest } from './limits.js';
 import { createHealthRouter } from './routes/health.js';
 import { ROUTE_TABLE } from './routes/routeTable.js';
@@ -162,6 +163,16 @@ export function createApp(config: GatewayConfig): express.Express {
       app.use(route.path, ...middlewares);
     }
   }
+
+  // ===== 只读 MCP（方案 §13.4） =====
+  // 需要用户令牌；数据范围等于调用者自己的研习册。不提供任何写工具。
+  app.use(
+    '/mcp',
+    cookieAuthBridge,
+    authMiddleware,
+    rateLimiters.general,
+    createMcpRouter(config),
+  );
 
   // ===== 兜底 =====
   app.use(notFoundHandler);

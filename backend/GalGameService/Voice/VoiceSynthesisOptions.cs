@@ -13,6 +13,12 @@ public sealed class VoiceSynthesisOptions
     public int MaxTextCharacters { get; set; } = 2_000;
     public int MaxAudioBytes { get; set; } = 8 * 1024 * 1024;
 
+    /// <summary>
+    /// 是否连旁白 / 玩家台词一起合成（§12.3 自读屏）。
+    /// 默认关闭：旁白默认不合成，开启会显著放大合成量与成本。
+    /// </summary>
+    public bool SynthesizeNarration { get; set; }
+
     public bool CanCallProvider =>
         Enabled
         && !string.IsNullOrWhiteSpace(ApiKey)

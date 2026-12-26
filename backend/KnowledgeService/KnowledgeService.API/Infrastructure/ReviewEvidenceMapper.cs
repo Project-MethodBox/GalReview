@@ -1,5 +1,6 @@
 using KnowledgeService.API.Contracts;
 using KnowledgeService.Application.Exceptions;
+using KnowledgeService.Domain.Mastery;
 using KnowledgeService.Domain.Reviews;
 
 namespace KnowledgeService.API.Infrastructure;
@@ -13,6 +14,8 @@ internal static class ReviewEvidenceMapper
             "FILL_BLANK",
             "TRUE_FALSE",
             "SHORT_ANSWER",
+            // 挖空题（方案 §7.1）：复用填空判分语义，证据类型同样是合法答案类型。
+            "CLOZE",
             "OTHER"
         };
 
@@ -55,6 +58,7 @@ internal static class ReviewEvidenceMapper
             throw Invalid("复习结果的标识、快照或答案数量无效。");
         }
 
+        var requestKind = NormalizeKind(request.Kind);
         if (answers.Any(answer =>
                 answer.AttemptId!.Value == Guid.Empty ||
                 answer.QuestionId!.Value == Guid.Empty ||
@@ -95,7 +99,10 @@ internal static class ReviewEvidenceMapper
                     answer.ResponseTimeMs.Value,
                     answer.HintsUsed.Value,
                     answer.AttemptNumber!.Value,
-                    answer.OccurredAt!.Value))
+                    answer.OccurredAt!.Value,
+                    NormalizeKind(answer.Kind) ??
+                    requestKind ??
+                    ReviewLogKinds.Review))
                 .ToArray(),
             completedAt,
             reviewPlanId,
@@ -128,6 +135,31 @@ internal static class ReviewEvidenceMapper
             answer.HintsUsed.HasValue &&
             answer.AttemptNumber.HasValue &&
             answer.OccurredAt.HasValue);
+
+    /// <summary>
+    /// kind 只接受 review / extra；缺省视为 review。
+    /// 练习型作答（extra）只记录，不改调度。
+    /// </summary>
+    private static string? NormalizeKind(string? kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind))
+        {
+            return null;
+        }
+
+        var value = kind.Trim();
+        if (string.Equals(value, "review", StringComparison.OrdinalIgnoreCase))
+        {
+            return "review";
+        }
+
+        if (string.Equals(value, "extra", StringComparison.OrdinalIgnoreCase))
+        {
+            return "extra";
+        }
+
+        throw Invalid("kind 只接受 review 或 extra。");
+    }
 
     private static KnowledgeServiceException Invalid(string message) =>
         new(

@@ -96,6 +96,9 @@ public sealed class GamePackageValidator
         // ---- assets 校验（独立于 scenes，防止 scenes=null 时 assets 被跳过） ----
         ValidateAssets(package.Assets, issues);
 
+        // ---- §12 故事扩展字段校验（全部可选：字段缺省时不做任何检查） ----
+        ValidateStoryExtensions(package, issues);
+
         return issues.Count == 0
             ? ValidationResult.Ok()
             : ValidationResult.Fail(issues.ToArray());
@@ -475,6 +478,155 @@ public sealed class GamePackageValidator
                 issues.Add(new($"{aPath}.uri", "EMPTY_ASSET_FIELD", "uri 不能为空"));
             if (asset.Type is null)
                 issues.Add(new($"{aPath}.type", "MISSING_ASSET_TYPE", "type 不能为空"));
+        }
+    }
+
+    // ========================================================================
+    // §12 故事扩展字段（cg / endings / hooks / i18n）
+    //
+    // 全部为可选字段：只有声明了才会校验，因此旧包（schemaVersion 1.0、无这些字段）
+    // 的校验结果与改造前完全一致。
+    // ========================================================================
+
+    private static void ValidateStoryExtensions(GamePackage package, List<ValidationIssue> issues)
+    {
+        ValidateCgs(package.Cg, issues);
+        ValidateEndings(package.Endings, issues);
+        ValidateHooks(package.Hooks, issues);
+        ValidateI18n(package.I18n, package, issues);
+    }
+
+    /// <summary>校验 CG 声明：cgId 非空唯一，assetId 非空。</summary>
+    private static void ValidateCgs(Cg[]? cgs, List<ValidationIssue> issues)
+    {
+        if (cgs is null)
+            return;
+
+        var seenCgIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < cgs.Length; i++)
+        {
+            var cg = cgs[i];
+            var path = $"cg[{i}]";
+            if (cg is null)
+            {
+                issues.Add(new(path, "NULL_ELEMENT", "CG 元素不能为 null"));
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(cg.CgId))
+                issues.Add(new($"{path}.cgId", "EMPTY_CG_FIELD", "cgId 不能为空"));
+            else if (!seenCgIds.Add(cg.CgId))
+                issues.Add(new($"{path}.cgId", "DUPLICATE_CG_ID", $"cgId \"{cg.CgId}\" 重复"));
+
+            if (string.IsNullOrWhiteSpace(cg.AssetId))
+                issues.Add(new($"{path}.assetId", "EMPTY_CG_FIELD", "assetId 不能为空"));
+        }
+    }
+
+    /// <summary>校验结局声明：endingId 非空唯一，标题必填。</summary>
+    private static void ValidateEndings(Ending[]? endings, List<ValidationIssue> issues)
+    {
+        if (endings is null)
+            return;
+
+        var seenEndingIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < endings.Length; i++)
+        {
+            var ending = endings[i];
+            var path = $"endings[{i}]";
+            if (ending is null)
+            {
+                issues.Add(new(path, "NULL_ELEMENT", "结局元素不能为 null"));
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(ending.EndingId))
+                issues.Add(new($"{path}.endingId", "EMPTY_ENDING_FIELD", "endingId 不能为空"));
+            else if (!seenEndingIds.Add(ending.EndingId))
+                issues.Add(new($"{path}.endingId", "DUPLICATE_ENDING_ID", $"endingId \"{ending.EndingId}\" 重复"));
+
+            if (string.IsNullOrWhiteSpace(ending.Title))
+                issues.Add(new($"{path}.title", "MISSING_ENDING_TITLE", "结局标题不能为空"));
+        }
+    }
+
+    /// <summary>
+    /// 校验钩子声明：钩子名必须在白名单内，动作引用必须是内置动作。
+    /// 钩子声明格式为 hookName 或 hookName:actionId。
+    /// </summary>
+    private static void ValidateHooks(string[]? hooks, List<ValidationIssue> issues)
+    {
+        if (hooks is null)
+            return;
+
+        for (var i = 0; i < hooks.Length; i++)
+        {
+            var path = $"hooks[{i}]";
+            var entry = hooks[i];
+            if (string.IsNullOrWhiteSpace(entry))
+            {
+                issues.Add(new(path, "HOOK_NOT_ALLOWED", "钩子声明不能为空"));
+                continue;
+            }
+
+            var (hook, action) = StoryHookPolicy.Parse(entry);
+            if (!StoryHookPolicy.IsHookAllowed(hook))
+            {
+                issues.Add(new(path, "HOOK_NOT_ALLOWED",
+                    $"钩子 \"{hook}\" 不在白名单内，仅允许 {string.Join(" / ", StoryHookPolicy.AllowedHooks)}"));
+                continue;
+            }
+
+            if (action is not null && !StoryHookPolicy.IsActionAllowed(action))
+            {
+                issues.Add(new(path, "HOOK_ACTION_NOT_ALLOWED",
+                    $"钩子动作 \"{action}\" 不是内置动作，仅允许 {string.Join(" / ", StoryHookPolicy.AllowedActions)}"));
+            }
+        }
+    }
+
+    /// <summary>校验多语言字典：键格式、键指向是否存在、译文非空。</summary>
+    private static void ValidateI18n(
+        Dictionary<string, Dictionary<string, string>>? i18n,
+        GamePackage package,
+        List<ValidationIssue> issues)
+    {
+        if (i18n is null)
+            return;
+
+        foreach (var (locale, entries) in i18n)
+        {
+            if (string.IsNullOrWhiteSpace(locale))
+            {
+                issues.Add(new("i18n", "EMPTY_I18N_LOCALE", "语言标识不能为空"));
+                continue;
+            }
+
+            if (entries is null)
+            {
+                issues.Add(new($"i18n.{locale}", "NULL_ELEMENT", "语言条目不能为 null"));
+                continue;
+            }
+
+            foreach (var (key, text) in entries)
+            {
+                var path = $"i18n.{locale}.{key}";
+                if (!StoryI18n.IsWellFormedKey(key))
+                {
+                    issues.Add(new(path, "INVALID_I18N_KEY",
+                        $"i18n 键格式非法：{key}（应为 scene:{{sceneId}}:{{dialogueIndex}} 或 choice:{{choiceId}}）"));
+                    continue;
+                }
+
+                if (!StoryI18n.IsKnownKey(package, key))
+                {
+                    issues.Add(new(path, "UNKNOWN_I18N_TARGET",
+                        $"i18n 键指向包内不存在的对白或选项：{key}"));
+                }
+
+                if (string.IsNullOrWhiteSpace(text))
+                    issues.Add(new(path, "EMPTY_I18N_VALUE", $"i18n 文本不能为空：{key}"));
+            }
         }
     }
 

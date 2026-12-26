@@ -49,7 +49,7 @@
 - 同一业务事实只能由一个服务及其权威数据库写入；禁止 AuthService 与 UserService 互相直连或读写对方的 MySQL 数据表。
 - **FileService 的数据库为 MongoDB + GridFS**：文件二进制、资料元数据、解析任务和规范化文本只由 FileService 写入。
 - **KnowledgeService 的数据库为 Neo4j**：章节、知识点、关系、计划和掌握度只由 KnowledgeService 写入。
-- **GalGameService 的数据库为 MongoDB**：生成任务和游戏包存储在 MongoDB 中，容器重启后数据保留；支持 4 种运行模式（`mock-mongodb` / `mock-memory` / `mongodb` / `ephemeral-memory`），通过 `GalGameStore:Provider` 配置项切换。服务启动时自动将因重启而卡在 `RUNNING` 或 `QUEUED` 的生成任务标记为 `FAILED`。
+- **GalGameService 的数据库为 MongoDB**：生成任务和游戏包存储在 MongoDB 中，容器重启后数据保留；支持 4 种运行模式（`mock-mongodb` / `mock-memory` / `mongodb` / `ephemeral-memory`），通过 `GalGameStore:Provider` 配置项切换。服务启动时自动将因重启而卡在 `RUNNING` 或 `QUEUED` 的生成任务标记为 `FAILED`。故事播放进度与播放档案（存档槽、播放设置）落在同库的 `game_story_progress` 集合，只由 GalGameService 写入。
 - **RenderService 使用 C++/WASM runtime ABI 与 TypeScript 服务层**：持久化运行时会话、进度与结果，并经 Gateway INTERNAL 提交同步学习证据；异步 `ReviewCompleted v2` 消息仍未实现。
 - **PracticeService 的数据库为 MongoDB + GridFS**：学习项目、题库、生成/导入任务、练习与考试会话、兼容项目包和共享包只由 PracticeService 写入；知识掌握度仍只由 KnowledgeService 写入。
 - **CreditService 的数据库为独立 MySQL `qzwl_credit`**：credits 账户、兑换码、生成预授权与不可变账本只由 CreditService 写入。服务采用 API、Application、Domain、Persistence 四层，Application 通过 MediatR 实现 CQRS。
@@ -1131,7 +1131,84 @@ SM-2 的 `repetitions/easinessFactor/intervalDays/nextReviewAt/lapses`。禁止�
 - `hintsUsed>0` 时 `quality` 不得高于 3；不一致证据返回 `422 REVIEW_EVIDENCE_INVALID`，不得静默把 4/5 降为 3。
 - 当前可执行基线只接入 `PUT /internal/v1/review-evidence/{resultId}`，并由该入口进入 `SubmitReviewResultCommand` 与幂等存储。团队冻结消息总线、consumer group、重试/DLQ 和服务身份后，`ReviewCompleted v2` 适配器必须调用同一命令，禁止复制 mastery 逻辑；该事件接入属于 **URGENT（平台/RenderService 跨服务阻塞项）**，当前不得声称已经订阅。
 
-### 6.5 分页响应
+### 6.4.1 FSRS 可选调度器与复习日志（方案 §6）
+
+调度算法版本新增 `fsrs-profile-v1`（与既有 `sm2-graph-v2` 并存，按研习册选择，不做全局切换）。
+算法、权重与状态机口径见 `docs/parity-fsrs.md`。
+
+```ts
+interface ReviewSchedulerSettings {
+  scheduler: "sm2" | "fsrs";       // 每册独立，默认 sm2
+  desiredRetention: number;        // 0.8-0.97，默认 0.9
+  dailyNew: number;                // 1-100，默认 10
+  dailyReview: number;             // 1-200，默认 50
+  fastAnswerSeconds: number | null; // 1-600 秒；null 表示不启用 Easy 档自动判定（默认）
+  updatedAt: DateTime;
+}
+
+interface FsrsCard {
+  stability: number;               // 稳定性（天），>= 0.1
+  difficulty: number;              // 难度 1-10
+  state: "Learning" | "Review" | "Relearning";
+  due: DateTime;
+  lastReview: DateTime | null;
+  repetitions: number;
+  lapses: number;
+}
+
+type FsrsRating = "Again" | "Hard" | "Good" | "Easy";   // 对应 1/2/3/4
+```
+
+端点（用户路由，`studyProjectId` 即研习册）：
+
+| 方法 | 路由 | 请求体 | 响应 |
+|---|---|---|---|
+| `GET` | `/api/v1/study-projects/{studyProjectId}/review-scheduler` | — | `ReviewSchedulerSettings` |
+| `PUT` | `/api/v1/study-projects/{studyProjectId}/review-scheduler` | 同上（全字段可选，未传沿用现值） | `ReviewSchedulerSettings` |
+| `POST` | `/api/v1/study-projects/{studyProjectId}/review-adjustments` | `{ pointId, postponeDays, reason }` | `{ reviewLogId, pointId, previousDue, due, reason, createdAt }` |
+| `GET` | `/api/v1/study-projects/{studyProjectId}/review-calendar?from=&to=` | — | `[{ date, answeredCount, overdueCount }]` |
+
+新增错误码：`400 REVIEW_SCHEDULER_SETTINGS_INVALID`（调度器取值、保留率、预算、快答阈值越界）。
+
+复习日志（Neo4j `:ReviewLog` 节点，`(:User)-[:HAS_REVIEW_LOG]->(:ReviewLog)`）：
+
+| 属性 | 含义 |
+|---|---|
+| `reviewLogId` / `userId` / `pointId` / `graphId` / `studyProjectId` / `planId` | 标识与归属 |
+| `kind` | `review`（计入调度）/ `extra`（只记录，不改 D/S）/ `adjust`（只改期） |
+| `rating` | 1-4；迁移日志与改期日志为 `null` |
+| `stability` / `difficulty` / `state` | 调度结果 |
+| `due` | **该次复习所对应的到期日**（不是下一次到期日；下一次在 `mastery.nextReviewAt`） |
+| `lastReview` / `elapsedDays` / `retrievability` / `intervalDays` | 时间与间隔证据 |
+| `desiredRetention` / `migrated` / `scheduledAdjust` / `reason` / 'createdAt' | 上下文 |
+
+复习日志的**唯一写入者是掌握度路径**（KnowledgeService），与掌握度更新同事务；
+连续天数、每日任务、阶段报告与复习日历只读该表。
+
+证据契约的增量：
+
+- `ReviewEvidenceSubmission` / `KnowledgeAnswerEvidence` 新增可选 `kind`（`"review" | "extra"`），
+  缺省等价 `"review"`；`kind="extra"` 的作答会落日志但**不改变**稳定性、难度与重复次数。
+- 答案类型白名单新增 `CLOZE`（挖空题，方案 §7.1），复用填空判分语义。
+- `MasteryUpdateReceipt.algorithmVersion` 取值为 `"sm2-graph-v2"` 或 `"fsrs-profile-v1"`，
+  按该次作答实际使用的调度器返回。
+
+计划契约的增量：
+
+- `CreateLearningPlanRequest.sort`：`due`（按到期，默认）/ `hardest`（按最难）/ `prerequisite`（按先修）。
+- `PlanGraph` 新增 `scheduler`、`desiredRetention`、`sort`；每个出题节点新增
+  `previewIntervals`（`{ again, hard, good, easy }`，单位：天）——**先答再看间隔**。
+
+口径：
+
+- 评分映射（方案 §6.2）：答错或拒判后人工确认答错 → Again；经提示后答对或部分要点对 → Hard；
+  首答全对 → Good；首答全对且用时不超过 `fastAnswerSeconds` → Easy（默认关闭该档）。
+- 拒判本身不评分：不产生复习证据，也不改掌握度。
+- 到期集合按可提取性 R 升序；R 低于「目标保留率 − 0.1」且未到期的知识点进入「预先复习」分区。
+- 同一知识点同一自然日内的多次作答，只有**第一次**计入掌握度，其余记为 `kind="extra"`。
+- 改期只写一条 `kind="adjust"` 日志，不改历史、不改 D/S；逾期未复习只记录，不清零。
+
+## 6.5 分页响应
 
 ```ts
 interface KnowledgeGraphPage {
@@ -1341,6 +1418,80 @@ subject to:
 - READY 图内容不可变。P1 的 `PATCH /knowledge-points/{pointId}` 只允许修改 DRAFT 图并依赖 `expectedUpdatedAt` 乐观并发；READY/SUPERSEDED 图返回 `409 GRAPH_IMMUTABLE`，修正需构建新版本。READY 仅可在新版本就绪后把生命周期状态迁移为 SUPERSEDED。
 - 所有知识点必须至少有一个可回到 `ExtractedTextDocument` offset 的 `SourceRef`；章节自身保存规范化文本的半开 offset 区间。来源不完整时构建失败，不以模型幻觉补齐。
 - 新图版本不得覆盖旧版本，且 mastery 固定从 0 开始。游戏包使用的内容严格以 `PlanGraph.snapshotVersion` 为边界。
+
+### 6.9 连续天数、每日任务与阶段报告（方案 §8 / §11.6）
+
+```ts
+interface StreakView {
+  currentDays: number;             // 当前连续天数；今天还没学习时仍保留到昨天的连续
+  longestDays: number;             // 历史最长连续（不含冻结券桥接，是不可改写的历史记录）
+  lastActiveDate: DateOnly | null; // 最近一次有效学习日（用户本地日历日）
+  timezone: string;                // IANA 时区名，例如 Asia/Shanghai
+  freezeAvailable: boolean;        // 本月是否还有冻结券
+  freezeUsedThisMonth: number;     // 本次计算消耗的冻结券张数
+  countedEventCount: number;       // 计入统计的有效事件数（已按幂等键去重）
+  dailyTasks: DailyTask[];
+}
+
+interface DailyTask {
+  id: string;                      // 稳定标识：review-due / learn-new-point / mock-exam
+  title: string;                   // 固定三条：完成到期复习 / 学一个新知识点 / 做一套模拟卷（任一）
+  done: boolean;                   // 只打勾，不加分、不兑换、不参与排行
+  target?: number;
+  progress?: number;
+}
+
+interface StagePeriodMetrics {
+  from: DateOnly;
+  to: DateOnly;
+  correctRate: number;             // 0-1
+  dueCompletionRate: number;       // 0-1
+  weakHubCount: number;
+  weakPointIds: Uuid[];
+}
+
+interface StageReport {
+  currentPeriod: StagePeriodMetrics;
+  previousPeriod: StagePeriodMetrics;
+  deltas: {
+    correctRate: number;
+    dueCompletionRate: number;
+    weakHubCount: number;
+    newWeakPointIds: Uuid[];
+    resolvedWeakPointIds: Uuid[];
+  };
+}
+```
+
+端点：
+
+| 方法 | 路由 | 响应 |
+|---|---|---|
+| `GET` | `/api/v1/streaks` | `StreakView` |
+| `GET` | `/api/v1/study-projects/{studyProjectId}/daily-tasks` | `{ tasks: DailyTask[] }` |
+| `GET` | `/api/v1/study-projects/{studyProjectId}/stage-reports?days=14` | `StageReport` |
+| `PUT` | `/api/v1/streaks/settings` | `StreakSettings`（只传要改的字段，其余保持原值） |
+
+口径（方案 §8.1 / §5.6）：
+
+- 复习事件按用户 IANA 时区折算本地日历日；同一本地日的多次作答只算一天。
+- 锚点只能是「今天」或「昨天」；两天都没有学习即视为连续中断。
+- 迟到事件（发生日早于记录日）默认不改写历史；补记开关打开时也只允许补记昨天。
+- 重放事件按 eventId 或 `(pointId, 时间戳)` 去重，不重复计天、不重复消耗冻结券。
+- 冻结券只影响连续显示、不写复习证据；冻结日只保连续、不计入天数；只覆盖当前连续窗口。
+- `kind = "extra"` / `"adjust"` 的复习日志不计入连续、每日任务与阶段报告。
+- 正确率口径：`rating >= 2`（Hard/Good/Easy）记对，`rating = 1`（Again）记错。
+- 薄弱 hub：被 ≥2 个知识点依赖、且周期内正确率 < 0.5 的前置知识点。
+
+存储与边界：
+
+- 复习日志与连续天数状态只由 KnowledgeService 写入 Neo4j；设置落在
+  `(:User)-[:HAS_STREAK_SETTINGS]->(:StreakSettings)`。
+- 不做排行榜、不做兑换、不与分数或联赛挂钩（方案 §5.6、§17）。
+- 时区名为非法 IANA 名称返回 `400 STREAK_TIMEZONE_INVALID`；事件时间越界返回
+  `400 STREAK_EVENT_OUT_OF_RANGE`（阶段报告的 `days` 越界复用同一个码）。
+- 研习册不存在或不属于当前用户返回 `404 STUDY_PROJECT_NOT_FOUND`。
+- 每日任务的三条定义当前是代码常量，未进 `config`（见《待确认清单》P-19）。
 
 ## 7. GalGameService
 
@@ -1636,6 +1787,63 @@ MongoDB 模式下服务启动时自动将因重启而卡在 `RUNNING` 或 `QUEUE
 - 一个黄金游戏包；
 - 一个故意错误的游戏包；
 - 一个可由 GalGameService 和 RenderService 共同运行的校验器。
+
+### 7.6 故事回响引擎扩展（方案 §12）
+
+游戏包 schema 仍是 `1.0`；下列字段全部**可选**，旧包（没有这些字段）依然合法、依然可读。
+新增字段缺省时**不写入规范 JSON**，因此历史包的 checksum 不变。
+
+```ts
+interface GamePackage {
+  // ...既有字段不变
+  cg?: { cgId: string; title?: string | null; assetId: string; condition?: string | null }[];
+  endings?: { endingId: string; title: string; condition?: string | null }[];
+  hooks?: string[];                                // 仅 onSceneEnter / onChoice
+  i18n?: Record<string, Record<string, string>>;    // locale → key → 文本
+  author?: string | null;
+  sourceUrl?: string | null;
+  unreviewed?: boolean;                            // 社区包默认 true
+}
+```
+
+i18n 键格式：`scene:{sceneId}:{dialogueIndex}` 或 `choice:{choiceId}`。
+
+端点（用户路由，全部走统一成功/失败信封）：
+
+| 方法 | 路由 | 用途 |
+|---|---|---|
+| `GET` | `/api/v1/game-packages/{packageId}/gallery` | CG 与结局画廊，未解锁项 `unlocked=false` |
+| `POST` | `/api/v1/game-packages/{packageId}/progress` | 上报播放进度与解锁（幂等） |
+| `GET` / `PUT` | `/api/v1/game-packages/{packageId}/playback` | 存档槽（3 个）与播放设置 |
+| `GET` / `POST` | `/api/v1/game-packages/{packageId}/preview` | 预览与轻编辑（改后重新校验） |
+| `GET` | `/api/v1/game-packages/{packageId}/i18n` | 各语言完成度 |
+| `GET` | `/api/v1/game-packages/{packageId}/chapters` | 章节选择（已读场景可回看，不计分） |
+| `POST` | `/api/v1/game-packages/{packageId}/hooks` | 用户显式启用钩子 |
+| `POST` | `/api/v1/game-packages/{packageId}/voice/retry` | 重试合成单句 |
+| `POST` | `/api/v1/game-packages/exports` | 导出 `.galpack`（zip） |
+| `POST` | `/api/v1/game-packages/imports` | 导入 `.galpack` |
+
+错误码：
+
+| 码 | 含义 |
+|---|---|
+| `HOOK_NOT_ALLOWED` | 钩子名不在白名单（只允许 `onSceneEnter` / `onChoice`） |
+| `HOOK_ACTION_NOT_ALLOWED` | 钩子引用了非内置动作 |
+| `INVALID_I18N_KEY` | i18n 键格式非法 |
+| `UNKNOWN_I18N_TARGET` | i18n 指向不存在的场景或选项 |
+| `EMPTY_I18N_VALUE` | i18n 译文为空 |
+| `GALPACK_CHECKSUM_MISMATCH` | `.galpack` 内容哈希与 manifest 不符 |
+| `GALPACK_SCHEMA_UNSUPPORTED` | `.galpack` manifest schema 版本不支持 |
+| `GALPACK_PROGRESS_CONFIRMATION_REQUIRED` | 携带进度的包导入未显式确认覆盖 |
+| `GALPACK_PACKAGE_ID_CONFLICT` | 同 ID 包已属于他人 |
+
+口径（方案 §12.1 / §12.8）：
+
+- 任意句回跳只回退播放位置，**不撤销计分**；回到上一个选择点恢复当时快照，重答记为额外作答。
+- 导入包默认标记 `unreviewed=true` 且钩子默认禁用，需用户显式确认后启用。
+- 钩子只能引用内置动作（显示提示 / 记标记 / 解锁 CG），不允许任意脚本。
+- `.galpack` 导入做 zip 路径与体积防护：绝对路径、盘符、UNC、`..`、符号链接一律拒绝。
+- 存档槽固定 3 个；对话日志上限 50 行；打字机默认 CPS 30；「跳过未读」默认禁止。
 
 ## 8. RenderService
 
@@ -2774,6 +2982,52 @@ type QuestionHelp = {
 | `VERSION_CONFLICT` | 409 | 题目乐观并发冲突 |
 
 未列错误继续使用第 2.4 节公共错误码，禁止用 `200` 包裹失败。
+
+### 14.9 复习单元扩展与证据链（方案 §7 / §9）
+
+新增端点全部是**用户路由**（Gateway 注入 `X-User-Id`），数据范围等于调用者自己的研习册。
+
+| 方法 | 路由 | 请求体 | 响应 `data` |
+|---|---|---|---|
+| `GET` | `/api/v1/practice-projects/{projectId}/review-inbox` | — | `{ items: [...], pendingCount }` |
+| `POST` | `/api/v1/practice-projects/{projectId}/review-inbox/{questionId}/accept` | — | 题目对象（`status=READY`、`reviewStatus=ACCEPTED`） |
+| `POST` | `/api/v1/practice-projects/{projectId}/review-inbox/{questionId}/reject` | `{ reason }`（必填） | `{ questionId, decision, reason, decidedAt }` |
+| `POST` | `/api/v1/practice-projects/{projectId}/review-inbox/batch` | `{ action: "accept"|"reject", questionIds?, reason? }` | `{ decisions, accepted, rejected, failed }` |
+| `GET` | `/api/v1/practice-projects/{projectId}/coverage-audit` | — | `{ materials, totalPages, coveredPages, uncoveredReasons }` |
+| `GET` | `/api/v1/practice-projects/{projectId}/wrong-question-rounds/current` | — | `{ roundId, roundNumber, totalCount, remainingCount, items, sessionId, startedAt, completedAt }` |
+| `POST` | `/api/v1/practice-projects/{projectId}/wrong-question-rounds` | — | 同上（开轮或续轮，每轮 ≤ 20 题） |
+| `GET` | `/api/v1/practice-projects/{projectId}/knowledge-points/{knowledgePointId}/source-passage` | — | `{ knowledgePointId, title, text, materialId, startOffset, endOffset, sourceMapVersion }` |
+| `POST` | `/api/v1/practice-projects/{projectId}/knowledge-points/{knowledgePointId}/review-rating` | `{ rating: "remembered"|"fuzzy"|"forgotten" }` | `{ projectId, knowledgePointId, note, rating, reviewCount, updatedAt }` |
+| `PUT` | `/api/v1/practice-projects/{projectId}/knowledge-points/{knowledgePointId}/note` | `{ note }` | 同上（改笔记也计一次复习） |
+| `POST` | `/api/v1/practice-sessions/{sessionId}/questions/{questionId}/skip` | — | 会话对象（含 `skippedQuestionIds`） |
+
+既有端点的**增量字段**（均为可选，不改变既有调用行为）：
+
+| 端点 | 增量 |
+|---|---|
+| `PUT /api/v1/practice-sessions/{sessionId}/answers/{questionId}` | 请求体新增 `selfRating`（`"again"|"hard"|"good"|"easy"`，缺省＝维持自动判分）；响应 `meta` 新增 `diff`（`{ characters: [{ character, status }], correctCount, wrongCount, missingCount }`，status ∈ `correct|wrong|missing`）与 `reveal`（`{ blankedPrompt, expectedAnswer, originalSentence }`，仅挖空题） |
+| `POST /api/v1/practice-sessions` | 请求体新增 `knowledgePointId`（触发「同知识点未答未跳过时返回原会话」的幂等）；响应 `meta.duplicate`；幂等命中返回 200，新建返回 201 |
+| `POST /api/v1/practice-projects/{projectId}/question-generations` | 请求体新增 `includeCombination`（组合题） |
+| 会话题面 `SessionQuestion` | 新增 `cloze`（挖空题专用：`{ blankedPrompt, expectedAnswer, originalSentence }`） |
+| 出站证据 `PUT /internal/v1/review-evidence/{resultId}` | 每个 `answerResults[]` 新增 `kind`（`"review"|"extra"`）与新 answerKind `"CLOZE"` |
+
+新增错误码：
+
+| 码 | 状态 | 含义 |
+|---|---|---|
+| `QUESTION_GATE_FAILED` | 422 | 成题门禁未通过，不标「完成」 |
+| `QUESTION_AWAITING_REVIEW` | 422 | 题目处于待复核状态，未进正式题库 |
+| `WRONG_QUESTION_ROUND_EMPTY` | 409 | 当前没有需要重做的错题 |
+| `PROJECT_GRAPH_REQUIRED` | 422 | 该能力需要研习册先绑定知识图谱 |
+| `SOURCE_PASSAGE_NOT_FOUND` | 404 | 该知识点没有可回看的原文引用 |
+
+口径（方案 §7.1 / §7.6 / §9.1 / §9.5）：
+
+- 挖空只保留 `{{c1::答案}}` 一种语法，不做嵌套挖空；判分复用 `FillBlankAnswerEquivalence`。
+- 输入比对只做展示，不参与判分。
+- 自动成题先进待复核；带 `evidence_warning` 的题目**不能**被接受进正式题库。
+- 错题轮每轮 ≤ 20 题，答对两次出队，答错重置；错题轮作答以 `kind="extra"` 出站，不改调度状态。
+- 覆盖审计的未覆盖原因固定为 `NO_TEXT_LAYER` / `IMAGE_ONLY` / `TOO_SHORT` / `NOT_REFERENCED`。
 
 ## 15. CreditService（credits 计费）
 

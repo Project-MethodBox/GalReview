@@ -116,7 +116,8 @@ public sealed class PracticePackageCodec : IPracticePackageCodec
         return text switch { "singlechoice" or "single_choice" or "choice" or "选择题" or "单项选择题" => PracticeQuestionKind.SingleChoice,
             "fillblank" or "fill_blank" or "blank" or "填空题" => PracticeQuestionKind.FillBlank,
             "truefalse" or "true_false" or "judgment" or "判断题" => PracticeQuestionKind.TrueFalse,
-            "termdefinition" or "term_definition" or "definition" or "名词解释" => PracticeQuestionKind.TermDefinition, _ => PracticeQuestionKind.Essay };
+            "termdefinition" or "term_definition" or "definition" or "名词解释" => PracticeQuestionKind.TermDefinition,
+            "cloze" or "挖空" => PracticeQuestionKind.Cloze, _ => PracticeQuestionKind.Essay };
     }
 
     private static ZipArchive OpenSafeArchive(Stream stream)

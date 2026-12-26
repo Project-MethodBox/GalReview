@@ -10,4 +10,5 @@ public sealed record ReviewEvidenceRequest(
     Guid? UserId,
     DateTimeOffset? CompletedAt,
     int? DurationSeconds,
-    IReadOnlyList<KnowledgeAnswerEvidenceRequest?>? AnswerResults);
+    IReadOnlyList<KnowledgeAnswerEvidenceRequest?>? AnswerResults,
+    string? Kind = null);

@@ -2,6 +2,8 @@ using KnowledgeService.Application.Exceptions;
 using KnowledgeService.Application.Mastery;
 using KnowledgeService.Application.Persistence;
 using KnowledgeService.Application.Time;
+using KnowledgeService.Domain.Common;
+using KnowledgeService.Domain.Mastery;
 using KnowledgeService.Domain.Reviews;
 using MediatR;
 
@@ -59,7 +61,9 @@ public sealed class SubmitReviewResultCommandHandler
                 plan.ReviewPlanId,
                 true,
                 Array.Empty<AppliedMasteryChange>(),
-                _clock.UtcNow);
+                _clock.UtcNow,
+                0,
+                await ResolveAlgorithmVersionAsync());
         }
 
         var graph = await _repository.GetGraphAsync(
@@ -74,12 +78,33 @@ public sealed class SubmitReviewResultCommandHandler
             plan.OwnerUserId,
             cancellationToken);
         var now = _clock.UtcNow;
+        var scheduler = graph.StudyProjectId is null
+            ? null
+            : await _repository.GetReviewSchedulerSettingsAsync(
+                graph.StudyProjectId.Value,
+                plan.OwnerUserId,
+                cancellationToken);
+        var algorithmVersion = scheduler?.UsesFsrs == true
+            ? KnowledgeAlgorithmVersions.Fsrs
+            : KnowledgeAlgorithmVersions.Mastery;
+        var dayStart = ReviewDay
+            .From(request.Submission.CompletedAt)
+            .ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var dayLogs = await _repository.GetReviewLogsAsync(
+            plan.OwnerUserId,
+            null,
+            graph.GraphId,
+            dayStart,
+            dayStart.AddDays(1),
+            cancellationToken);
         var batch = _updater.Calculate(
             plan,
             graph,
             mastery,
             request.Submission,
-            now);
+            now,
+            scheduler,
+            dayLogs);
 
         try
         {
@@ -90,13 +115,16 @@ public sealed class SubmitReviewResultCommandHandler
                 request.Submission.IdempotencyKey,
                 payloadChecksum,
                 batch.States,
-                cancellationToken);
+                cancellationToken,
+                batch.ReviewLogs);
             return new ReviewResultReceipt(
                 request.Submission.SubmissionId,
                 plan.ReviewPlanId,
                 duplicate,
                 duplicate ? Array.Empty<AppliedMasteryChange>() : batch.Changes,
-                now);
+                now,
+                batch.IgnoredEvidenceCount,
+                algorithmVersion);
         }
         catch (MasteryConcurrencyException exception)
         {
@@ -105,6 +133,26 @@ public sealed class SubmitReviewResultCommandHandler
                 "MASTERY_VERSION_CONFLICT",
                 "掌握度已被其它结果更新，请重试。",
                 innerException: exception);
+        }
+
+        async Task<string> ResolveAlgorithmVersionAsync()
+        {
+            var graph = await _repository.GetGraphAsync(
+                plan.GraphId,
+                plan.OwnerUserId,
+                cancellationToken);
+            if (graph?.StudyProjectId is null)
+            {
+                return KnowledgeAlgorithmVersions.Mastery;
+            }
+
+            var settings = await _repository.GetReviewSchedulerSettingsAsync(
+                graph.StudyProjectId.Value,
+                plan.OwnerUserId,
+                cancellationToken);
+            return settings?.UsesFsrs == true
+                ? KnowledgeAlgorithmVersions.Fsrs
+                : KnowledgeAlgorithmVersions.Mastery;
         }
     }
 }
